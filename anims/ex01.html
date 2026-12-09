@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Two Ways to Multiply</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+  /* minimal reset (normally supplied by the host wrapper) */
+  :root{color-scheme:light;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;font:14px/1.5 system-ui,sans-serif}
+  img{max-width:100%}
+  [hidden]{display:none!important}
+
+  /* ── Logic-analyzer palette: ink ground, teal = the clever path, amber = the brute-force grind ── */
+  :root{
+    --bg:#f3f5f8; --panel:#ffffff; --panel-2:#eef1f6;
+    --fg:#0d131f; --muted:#5b6678; --faint:#8a94a6;
+    --line:#dae0ea; --line-strong:#c3ccda;
+    --teal:#0d8f82; --teal-soft:#d3efec; --teal-ink:#065f58;
+    --amber:#c76a18; --amber-soft:#f6e6d2; --amber-ink:#8a4a0f;
+    --set:#0d8f82; --zero:#9aa5b5;
+    --display:'Space Grotesk',system-ui,sans-serif;
+    --mono:'JetBrains Mono',ui-monospace,monospace;
+    --body:'Inter',system-ui,sans-serif;
+  }
+  @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+    --bg:#090d14; --panel:#10151f; --panel-2:#161c28;
+    --fg:#e8eef7; --muted:#8e9aae; --faint:#5f6b7e;
+    --line:#212a39; --line-strong:#303c4e;
+    --teal:#2dd4bf; --teal-soft:#113833; --teal-ink:#7febdd;
+    --amber:#f3a24b; --amber-soft:#3a2912; --amber-ink:#ffcf96;
+    --set:#2dd4bf; --zero:#55637a;
+    color-scheme:dark;
+  }}
+  :root[data-theme="dark"]{
+    --bg:#090d14; --panel:#10151f; --panel-2:#161c28;
+    --fg:#e8eef7; --muted:#8e9aae; --faint:#5f6b7e;
+    --line:#212a39; --line-strong:#303c4e;
+    --teal:#2dd4bf; --teal-soft:#113833; --teal-ink:#7febdd;
+    --amber:#f3a24b; --amber-soft:#3a2912; --amber-ink:#ffcf96;
+    --set:#2dd4bf; --zero:#55637a;
+    color-scheme:dark;
+  }
+
+  *{box-sizing:border-box}
+  body{background:var(--bg);color:var(--fg);font-family:var(--body);line-height:1.5;
+    -webkit-font-smoothing:antialiased;overflow-x:hidden}
+  .wrap{max-width:1080px;margin:0 auto;
+    padding-left:max(18px,env(safe-area-inset-left,0px));
+    padding-right:max(18px,env(safe-area-inset-right,0px));
+    padding-block:clamp(22px,4vw,44px)}
+  .tnum{font-variant-numeric:tabular-nums}
+
+  /* header */
+  header{margin-bottom:26px}
+  .eyebrow{font-family:var(--mono);font-size:.72rem;letter-spacing:.18em;text-transform:uppercase;
+    color:var(--teal);font-weight:700;margin:0 0 10px}
+  h1{font-family:var(--display);font-weight:700;letter-spacing:-.02em;line-height:1.02;
+    font-size:clamp(2rem,6vw,3.2rem);margin:0 0 14px;text-wrap:balance}
+  h1 .amber{color:var(--amber)} h1 .teal{color:var(--teal)}
+  .lede{max-width:60ch;color:var(--muted);font-size:1.02rem;margin:0}
+  .lede code{font-family:var(--mono);font-size:.9em;background:var(--panel-2);
+    padding:.08em .4em;border-radius:5px;color:var(--fg)}
+
+  /* console / controls */
+  .console{margin:26px 0;background:var(--panel);border:1px solid var(--line);border-radius:16px;
+    padding:16px 18px;display:flex;flex-wrap:wrap;gap:18px 26px;align-items:flex-end}
+  .field{display:flex;flex-direction:column;gap:7px}
+  .field > label{font-family:var(--mono);font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--faint);font-weight:700}
+  .stepper{display:flex;align-items:center;gap:0;border:1px solid var(--line-strong);border-radius:10px;
+    overflow:hidden;background:var(--panel-2)}
+  .stepper button{border:0;background:transparent;color:var(--fg);font-size:1.2rem;line-height:1;
+    width:38px;height:42px;cursor:pointer;font-family:var(--mono);display:grid;place-items:center}
+  .stepper button:hover{background:var(--line)}
+  .stepper input{border:0;background:transparent;color:var(--fg);width:58px;height:42px;text-align:center;
+    font-family:var(--mono);font-weight:700;font-size:1.12rem;-moz-appearance:textfield}
+  .stepper input::-webkit-outer-spin-button,.stepper input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+  .stepper input:focus-visible{outline:2px solid var(--teal);outline-offset:-2px}
+
+  .transport{display:flex;gap:9px;flex-wrap:wrap;margin-left:auto;align-items:center}
+  .btn{font-family:var(--display);font-weight:600;font-size:.92rem;border-radius:10px;cursor:pointer;
+    padding:11px 17px;border:1px solid var(--line-strong);background:var(--panel-2);color:var(--fg);
+    display:inline-flex;align-items:center;gap:8px;transition:transform .05s ease}
+  .btn:hover{border-color:var(--teal)} .btn:active{transform:translateY(1px)}
+  .btn.primary{background:var(--teal);border-color:var(--teal);color:#042b27}
+  .btn.primary:hover{filter:brightness(1.06)}
+  .btn svg{width:15px;height:15px;fill:currentColor}
+  .speed{display:flex;flex-direction:column;gap:7px}
+  .speed label{font-family:var(--mono);font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--faint);font-weight:700}
+  .speed input[type=range]{accent-color:var(--teal);width:124px}
+
+  /* two panels */
+  .arena{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media (max-width:720px){.arena{grid-template-columns:1fr}}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;
+    display:flex;flex-direction:column;gap:16px;position:relative;overflow:hidden}
+  .panel.naive{--hue:var(--amber);--hue-soft:var(--amber-soft);--hue-ink:var(--amber-ink)}
+  .panel.fast{--hue:var(--teal);--hue-soft:var(--teal-soft);--hue-ink:var(--teal-ink)}
+  .panel::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:var(--hue)}
+  .p-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+  .p-title{font-family:var(--display);font-weight:700;font-size:1.18rem;margin:0;letter-spacing:-.01em}
+  .p-sub{font-family:var(--mono);font-size:.74rem;color:var(--hue);font-weight:700;letter-spacing:.03em}
+  .badge{font-family:var(--mono);font-size:.68rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+    padding:4px 9px;border-radius:999px;background:var(--hue-soft);color:var(--hue-ink);white-space:nowrap}
+
+  .readout{display:flex;align-items:baseline;gap:10px;font-family:var(--mono);flex-wrap:wrap}
+  .readout .lab{font-size:.78rem;color:var(--muted)}
+  .readout .acc{font-size:2.3rem;font-weight:700;letter-spacing:-.01em;line-height:1}
+  .readout .acc.bump{animation:bump .3s ease}
+  @keyframes bump{0%{transform:scale(1)}35%{transform:scale(1.14);color:var(--hue)}100%{transform:scale(1)}}
+
+  .meta{font-family:var(--mono);font-size:.8rem;color:var(--muted);display:flex;gap:16px;flex-wrap:wrap}
+  .meta b{color:var(--fg);font-weight:700}
+  .meta .hot{color:var(--hue)}
+
+  /* work grid — one cell per operation; naive fills many, fast fills few */
+  .work-wrap{display:flex;flex-direction:column;gap:7px}
+  .work-cap{font-family:var(--mono);font-size:.68rem;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:700}
+  .work{display:flex;flex-wrap:wrap;gap:4px}
+  .cell{width:15px;height:15px;border-radius:3px;background:var(--panel-2);border:1px solid var(--line)}
+  .cell.done{background:var(--hue);border-color:var(--hue)}
+  .cell.now{background:var(--hue);border-color:var(--hue);box-shadow:0 0 0 3px var(--hue-soft)}
+  .cell.skip{background:transparent;border-style:dashed;border-color:var(--line-strong)}
+
+  /* fast panel bit track */
+  .bits{display:flex;gap:6px;flex-wrap:wrap}
+  .bitcol{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0}
+  .bitbox{width:40px;height:44px;border-radius:9px;border:1.5px solid var(--line-strong);
+    display:grid;place-items:center;font-family:var(--mono);font-weight:700;font-size:1.3rem;
+    background:var(--panel-2);color:var(--zero);transition:all .18s ease}
+  .bitbox.one{color:var(--teal-ink);border-color:var(--teal);background:var(--teal-soft)}
+  .bitbox.now{box-shadow:0 0 0 3px var(--teal-soft);transform:translateY(-2px);border-color:var(--teal)}
+  .bitbox.used{opacity:.5}
+  .bitw{font-family:var(--mono);font-size:.64rem;color:var(--faint);font-weight:500;white-space:nowrap}
+  .bitw b{color:var(--muted)}
+  @media (max-width:420px){.bitbox{width:34px;height:40px;font-size:1.12rem}}
+
+  .aline{font-family:var(--mono);font-size:.82rem;color:var(--muted);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .aline .chip{background:var(--panel-2);border:1px solid var(--line);border-radius:7px;padding:3px 9px;color:var(--fg);font-weight:500}
+  .aline .chip.live{border-color:var(--teal);color:var(--teal-ink);background:var(--teal-soft)}
+
+  /* distributive section */
+  .distrib{margin-top:20px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px}
+  .distrib h2{font-family:var(--display);font-size:1.3rem;font-weight:700;margin:0 0 4px;letter-spacing:-.01em}
+  .distrib .note{color:var(--muted);font-size:.95rem;margin:0 0 18px;max-width:64ch}
+  .eqbook{display:flex;flex-direction:column;gap:13px;font-family:var(--mono);overflow-x:auto}
+  .eqrow{display:flex;gap:12px;align-items:baseline;min-width:0}
+  .eqrow .tag{font-size:.64rem;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);font-weight:700;
+    width:94px;flex-shrink:0;padding-top:4px}
+  .eq{font-size:clamp(1rem,2.5vw,1.3rem);font-weight:500;white-space:nowrap;letter-spacing:.01em}
+  .eq .pow{color:var(--amber);font-weight:700}
+  .eq .op{color:var(--faint)}
+  .eq .res{color:var(--teal);font-weight:700}
+  .term{display:inline-block;transition:opacity .25s ease,transform .25s ease}
+  .term.pending{opacity:.22}
+  .term.pop{animation:pop .4s ease}
+  @keyframes pop{0%{transform:translateY(5px) scale(.9);opacity:0}60%{transform:translateY(0) scale(1.05)}100%{transform:none;opacity:1}}
+  .term .sh{color:var(--faint);font-size:.82em}
+
+  /* verdict */
+  .verdict{margin-top:20px;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media (max-width:560px){.verdict{grid-template-columns:1fr}}
+  .vcard{border-radius:14px;padding:17px 19px;border:1px solid var(--line);background:var(--panel)}
+  .vcard .vk{font-family:var(--mono);font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:700;margin-bottom:9px}
+  .vcard .vbig{font-family:var(--display);font-size:1.9rem;font-weight:700;line-height:1;display:flex;align-items:baseline;gap:7px}
+  .vcard .vbig small{font-size:.9rem;font-weight:500;color:var(--muted);font-family:var(--mono)}
+  .vcard.n .vbig{color:var(--amber)} .vcard.f .vbig{color:var(--teal)}
+  .vcard .vsub{font-size:.82rem;color:var(--muted);margin-top:7px;font-family:var(--mono)}
+
+  .footnote{margin-top:24px;font-size:.88rem;color:var(--muted);max-width:66ch;line-height:1.65}
+  .footnote code{font-family:var(--mono);font-size:.86em;background:var(--panel-2);padding:.08em .4em;border-radius:5px;color:var(--fg)}
+  .footnote b{color:var(--fg)}
+
+  .theme-btn{position:absolute;top:0;right:max(18px,env(safe-area-inset-right,0px));
+    border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:9px;
+    width:36px;height:36px;cursor:pointer;display:grid;place-items:center}
+  .theme-btn:hover{color:var(--fg);border-color:var(--teal)}
+  .theme-btn svg{width:17px;height:17px;fill:currentColor}
+
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <button class="theme-btn" id="themeBtn" aria-label="Toggle dark mode" title="Toggle theme">
+    <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 109 9 7 7 0 01-9-9z"/></svg>
+  </button>
+
+  <header>
+    <p class="eyebrow">Binary multiplication · stepping the algorithm</p>
+    <h1>The <span class="amber">slow</span> way and the <span class="teal">clever</span> way to multiply</h1>
+    <p class="lede">Both compute <code>A × B</code> using only additions — the same bitwise <code>adder()</code> underneath. The naive version adds <code>A</code> to itself <code>B</code> times. The fast version rewrites <code>B</code> in binary and distributes <code>A</code> across its powers of two. Press play and watch one finish while the other is still counting.</p>
+  </header>
+
+  <div class="console">
+    <div class="field">
+      <label for="aIn">A (multiplicand)</label>
+      <div class="stepper">
+        <button type="button" data-t="a" data-d="-1" aria-label="decrease A">−</button>
+        <input id="aIn" class="tnum" type="number" value="6" min="1" max="50" inputmode="numeric">
+        <button type="button" data-t="a" data-d="1" aria-label="increase A">+</button>
+      </div>
+    </div>
+    <div class="field">
+      <label for="bIn">B (multiplier)</label>
+      <div class="stepper">
+        <button type="button" data-t="b" data-d="-1" aria-label="decrease B">−</button>
+        <input id="bIn" class="tnum" type="number" value="13" min="1" max="63" inputmode="numeric">
+        <button type="button" data-t="b" data-d="1" aria-label="increase B">+</button>
+      </div>
+    </div>
+    <div class="speed">
+      <label for="spd">Speed</label>
+      <input id="spd" type="range" min="80" max="820" value="420" step="20">
+    </div>
+    <div class="transport">
+      <button class="btn primary" id="playBtn"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span>Play</span></button>
+      <button class="btn" id="stepBtn"><svg viewBox="0 0 24 24"><path d="M6 5v14M10 12l9-7v14z"/></svg>Step</button>
+      <button class="btn" id="resetBtn"><svg viewBox="0 0 24 24"><path d="M12 5V2L7 7l5 5V8a4 4 0 11-4 4H6a6 6 0 106-7z"/></svg>Reset</button>
+    </div>
+  </div>
+
+  <div class="arena">
+    <!-- NAIVE -->
+    <section class="panel naive">
+      <div class="p-head">
+        <div>
+          <h3 class="p-title">Naive</h3>
+          <span class="p-sub">repeated addition</span>
+        </div>
+        <span class="badge">O(B) adds</span>
+      </div>
+      <div class="readout">
+        <span class="lab">result =</span>
+        <span class="acc tnum" id="nAcc">0</span>
+      </div>
+      <div class="meta">
+        <span>loop: <b class="tnum hot" id="nStep">0</b> / <b class="tnum" id="nTotal">13</b></span>
+        <span>doing: <b id="nDoing">—</b></span>
+      </div>
+      <div class="work-wrap">
+        <span class="work-cap">each cell = one <b>+A</b></span>
+        <div class="work" id="nWork"></div>
+      </div>
+    </section>
+
+    <!-- FAST -->
+    <section class="panel fast">
+      <div class="p-head">
+        <div>
+          <h3 class="p-title">Shift &amp; add</h3>
+          <span class="p-sub">one add per set bit</span>
+        </div>
+        <span class="badge">O(log B) adds</span>
+      </div>
+      <div class="readout">
+        <span class="lab">result =</span>
+        <span class="acc tnum" id="fAcc">0</span>
+      </div>
+      <div class="bits" id="fBits"></div>
+      <div class="aline">
+        <span>shifting A:</span>
+        <span class="chip" id="fAval">A = 6</span>
+        <span id="fAmsg" style="color:var(--faint)">doubles each step</span>
+      </div>
+      <div class="work-wrap">
+        <span class="work-cap">each cell = one loop pass</span>
+        <div class="work" id="fWork"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- DISTRIBUTIVE -->
+  <section class="distrib">
+    <h2>Why shifting works: the distributive property</h2>
+    <p class="note">Every number is a sum of powers of two — that's what binary <em>is</em>. So multiplying by <span id="dB">13</span> means multiplying by that sum, and <code style="font-family:var(--mono)">A×(x+y+z) = A×x + A×y + A×z</code>. Each piece <code style="font-family:var(--mono)">A × 2ᵏ</code> is just <code style="font-family:var(--mono)">A</code> shifted left by <code style="font-family:var(--mono)">k</code> bits, so no real multiplication is needed at all.</p>
+    <div class="eqbook">
+      <div class="eqrow"><span class="tag">B in binary</span><span class="eq" id="eqBin"></span></div>
+      <div class="eqrow"><span class="tag">distribute A</span><span class="eq" id="eqDist"></span></div>
+      <div class="eqrow"><span class="tag">each = a shift</span><span class="eq" id="eqExpand"></span></div>
+      <div class="eqrow"><span class="tag">running sum</span><span class="eq" id="eqSum"></span></div>
+    </div>
+  </section>
+
+  <div class="verdict">
+    <div class="vcard n">
+      <div class="vk">Naive cost</div>
+      <div class="vbig"><span class="tnum" id="vNaive">13</span><small>additions</small></div>
+      <div class="vsub">grows linearly — one per unit of B</div>
+    </div>
+    <div class="vcard f">
+      <div class="vk">Shift &amp; add cost</div>
+      <div class="vbig"><span class="tnum" id="vFast">3</span><small>additions</small></div>
+      <div class="vsub"><span class="tnum" id="vFastIter">4</span> loop passes · one add per <b>1</b> bit</div>
+    </div>
+  </div>
+
+  <p class="footnote">This mirrors the two <code>multiplier()</code> functions in your file. The naive loop runs <code>b</code> times; the branching loop runs once per <b>bit</b> of <code>b</code> and only calls <code>adder()</code> when <code>b &amp; 1</code> is set, doubling <code>a</code> with <code>a &lt;&lt;= 1</code> each pass. Your constant-time <code>multiplier</code> does the same 32 passes unconditionally and uses a mask instead of a branch — same distributive idea, no branching. For <b>A = <span id="fnA">6</span></b>, <b>B = <span id="fnB">13</span></b> the clever path does the work in <span class="tnum" id="fnRatio">about ⅓</span> the additions, and the gap widens fast as B grows.</p>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  const $=id=>document.getElementById(id);
+  const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+  // ---- theme toggle (per-viewer convenience) ----
+  const root=document.documentElement, tb=$('themeBtn');
+  try{const s=localStorage.getItem('mul-theme'); if(s)root.setAttribute('data-theme',s);}catch(e){}
+  tb.addEventListener('click',()=>{
+    const cur=root.getAttribute('data-theme');
+    const dark=cur?cur==='dark':matchMedia('(prefers-color-scheme:dark)').matches;
+    const next=dark?'light':'dark';
+    root.setAttribute('data-theme',next);
+    try{localStorage.setItem('mul-theme',next);}catch(e){}
+  });
+
+  // ---- state ----
+  let A=6, B=13;
+  let st;                         // run state
+  let timer=null, playing=false;
+  let tickMs=420;
+
+  function plan(){
+    const bits=[];                // {i, val(0/1), weight}
+    let hi=0; for(let i=0;i<=31;i++){ if((B>>i)&1) hi=i; }
+    for(let i=0;i<=hi;i++) bits.push({i, val:(B>>i)&1, weight:1<<i});
+    return {bits, hi, passes:hi+1, adds:bits.filter(b=>b.val).length, product:A*B};
+  }
+
+  function fresh(){
+    const p=plan();
+    st={
+      p,
+      nRes:0, nStep:0,            // naive
+      fRes:0, fIdx:0, fTerms:[],  // fast: terms = indices of processed set bits (in order)
+      done:false, bumpN:false, bumpF:false
+    };
+  }
+
+  // one engine tick: advance naive by one add (if left) and fast by one pass (if left)
+  function tick(){
+    let moved=false;
+    if(st.nStep < B){ st.nRes+=A; st.nStep++; st.bumpN=true; moved=true; }
+    if(st.fIdx < st.p.passes){
+      const bit=st.p.bits[st.fIdx];
+      if(bit.val){ st.fRes+=A*bit.weight; st.fTerms.push(st.fIdx); st.bumpF=true; }
+      st.fIdx++; moved=true;
+    }
+    if(st.nStep>=B && st.fIdx>=st.p.passes) st.done=true;
+    return moved;
+  }
+
+  // ---- rendering ----
+  function render(){
+    const p=st.p;
+    // naive readout
+    const nAcc=$('nAcc'); nAcc.textContent=st.nRes;
+    if(st.bumpN&&!reduced){nAcc.classList.remove('bump');void nAcc.offsetWidth;nAcc.classList.add('bump');}
+    st.bumpN=false;
+    $('nStep').textContent=st.nStep; $('nTotal').textContent=B;
+    $('nDoing').textContent = st.nStep<B ? ('result + '+A) : 'done';
+    // naive work grid
+    const nw=$('nWork');
+    if(nw.childElementCount!==B){ nw.innerHTML=''; for(let i=0;i<B;i++){const c=document.createElement('div');c.className='cell';nw.appendChild(c);} }
+    for(let i=0;i<B;i++){ const c=nw.children[i];
+      c.className='cell'+(i<st.nStep?' done':(i===st.nStep&&!st.done?' now':'')); }
+
+    // fast readout
+    const fAcc=$('fAcc'); fAcc.textContent=st.fRes;
+    if(st.bumpF&&!reduced){fAcc.classList.remove('bump');void fAcc.offsetWidth;fAcc.classList.add('bump');}
+    st.bumpF=false;
+    // bit track (MSB left → LSB right)
+    const fb=$('fBits'); fb.innerHTML='';
+    for(let k=p.bits.length-1;k>=0;k--){
+      const bit=p.bits[k];
+      const col=document.createElement('div'); col.className='bitcol';
+      const box=document.createElement('div');
+      let cls='bitbox'+(bit.val?' one':'');
+      if(k===st.fIdx && !st.done) cls+=' now';
+      if(k<st.fIdx) cls+=' used';
+      box.className=cls; box.textContent=bit.val;
+      const w=document.createElement('div'); w.className='bitw';
+      w.innerHTML='2<sup>'+bit.i+'</sup>=<b>'+bit.weight+'</b>';
+      col.appendChild(box); col.appendChild(w); fb.appendChild(col);
+    }
+    // shifting A chip
+    const curW = st.fIdx<p.passes ? p.bits[st.fIdx].weight : (1<<(p.passes-1));
+    $('fAval').textContent='A = '+(A*curW);
+    $('fAmsg').textContent = st.fIdx<p.passes ? ('= '+A+' × '+curW+'  (A ≪ '+st.fIdx+')') : 'doubles each step';
+    // fast work grid
+    const fw=$('fWork');
+    if(fw.childElementCount!==p.passes){ fw.innerHTML=''; for(let i=0;i<p.passes;i++){const c=document.createElement('div');fw.appendChild(c);} }
+    for(let i=0;i<p.passes;i++){ const c=fw.children[i]; const bit=p.bits[i];
+      let cls='cell';
+      if(i<st.fIdx){ cls += bit.val?' done':' skip'; }
+      else if(i===st.fIdx && !st.done){ cls+=' now'; }
+      c.className=cls; }
+
+    renderEquation();
+    // verdict
+    $('vNaive').textContent=B; $('vFast').textContent=p.adds; $('vFastIter').textContent=p.passes;
+    $('fnA').textContent=A; $('fnB').textContent=B; $('fnRatio').textContent = p.adds?('~'+(B/p.adds).toFixed(1)+'×'):'—';
+    $('dB').textContent=B;
+    // play button label
+    $('playBtn').querySelector('span').textContent = playing?'Pause':(st.done?'Replay':'Play');
+    $('playBtn').querySelector('path').setAttribute('d', playing?'M6 5h4v14H6zM14 5h4v14h-4z':'M8 5v14l11-7z');
+  }
+
+  function renderEquation(){
+    const p=st.p;
+    // binary string
+    let binStr=''; for(let k=p.bits.length-1;k>=0;k--) binStr+=p.bits[k].val;
+    const powsAll=p.bits.filter(b=>b.val).map(b=>b.weight).reverse(); // high→low for readability
+    $('eqBin').innerHTML = B+' <span class="op">=</span> '+binStr+'<sub style="font-size:.6em">2</sub> <span class="op">=</span> '
+      + powsAll.map(w=>'<span class="pow">'+w+'</span>').join(' <span class="op">+</span> ');
+    // distribute
+    $('eqDist').innerHTML = A+' <span class="op">×</span> '+B+' <span class="op">=</span> '+A+' <span class="op">× (</span>'
+      + powsAll.map(w=>'<span class="pow">'+w+'</span>').join(' <span class="op">+</span> ') + '<span class="op">)</span>';
+    // expand + running sum, revealed in processing order (LSB first)
+    const setIdx=p.bits.filter(b=>b.val).map(b=>b.i); // ascending
+    const expandParts=[], sumParts=[]; let run=0;
+    setIdx.forEach((i,n)=>{
+      const w=1<<i, v=A*w;
+      const seen = st.fTerms.includes(i);
+      expandParts.push('<span class="term '+(seen?'':'pending')+'">'+A+'<span class="op">×</span><span class="pow">'+w
+        +'</span> <span class="sh">('+A+'≪'+i+')</span></span>');
+      if(seen){ run+=v; sumParts.push('<span class="term">'+v+'</span>'); }
+      else sumParts.push('<span class="term pending">'+v+'</span>');
+    });
+    $('eqExpand').innerHTML = '<span class="op">=</span> '+expandParts.join(' <span class="op">+</span> ');
+    const allSeen = setIdx.every(i=>st.fTerms.includes(i));
+    $('eqSum').innerHTML = '<span class="op">=</span> '+sumParts.join(' <span class="op">+</span> ')
+      + ' <span class="op">=</span> <span class="res">'+(allSeen? p.product : run)+(allSeen?'':' …')+'</span>';
+    // pop newest expand term
+    if(!reduced && st.fTerms.length){
+      const last=st.fTerms[st.fTerms.length-1];
+      const pos=setIdx.indexOf(last);
+      const node=$('eqExpand').querySelectorAll('.term')[pos];
+      if(node && st._popIdx!==last){ node.classList.add('pop'); st._popIdx=last; }
+    }
+  }
+
+  // ---- controls ----
+  function stopTimer(){ if(timer){clearInterval(timer);timer=null;} }
+  function play(){
+    if(st.done) fresh();         // replay from scratch
+    playing=true; stopTimer();
+    timer=setInterval(()=>{ const m=tick(); render(); if(st.done){ playing=false; stopTimer(); render(); } if(!m){playing=false;stopTimer();render();} }, tickMs);
+    render();
+  }
+  function pause(){ playing=false; stopTimer(); render(); }
+  function doStep(){ if(playing)pause(); if(st.done)fresh(); tick(); render(); }
+  function reset(){ pause(); fresh(); render(); }
+
+  $('playBtn').addEventListener('click',()=>{ playing?pause():play(); });
+  $('stepBtn').addEventListener('click',doStep);
+  $('resetBtn').addEventListener('click',reset);
+  $('spd').addEventListener('input',e=>{ tickMs=900-(+e.target.value); if(playing){play();} });
+  tickMs=900-(+$('spd').value);
+
+  // steppers + inputs
+  function clamp(v,lo,hi){v=Math.round(+v||0);return Math.max(lo,Math.min(hi,v));}
+  function setInputs(a,b){ A=clamp(a,1,50); B=clamp(b,1,63); $('aIn').value=A; $('bIn').value=B; reset(); }
+  document.querySelectorAll('.stepper button').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      const d=+btn.dataset.d;
+      if(btn.dataset.t==='a') setInputs(A+d,B); else setInputs(A,B+d);
+    });
+  });
+  $('aIn').addEventListener('change',e=>setInputs(e.target.value,B));
+  $('bIn').addEventListener('change',e=>setInputs(A,e.target.value));
+
+  // ---- boot: show the completed state so the first frame teaches the whole idea ----
+  fresh();
+  while(tick()){}               // run to completion
+  render();
+})();
+</script>
+</body>
+</html>

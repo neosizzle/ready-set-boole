@@ -39,9 +39,6 @@ uint32_t adder(uint32_t a, uint32_t b)
 	uint32_t res = 0;
 	int carry_over = 0;
 
-	int a_saved = a;
-	int b_saved = b;
-	
 	for (int i = 0; i < SIZE; i++)
 	{
 		// resove carry over from last digit
@@ -73,8 +70,21 @@ uint32_t adder(uint32_t a, uint32_t b)
 
 	}
 
-	// print_bits(a_saved);
-	// print_bits(b_saved);
-	// print_bits(res);
 	return res;
 }
+
+
+// // more elegant approach, more mental gymnastics
+// // vectorize adding and carrying as seperate operations. 
+// uint32_t adder(uint32_t a, uint32_t b)
+// {
+//     while (b != 0)
+//     {
+//         uint32_t carry = (a & b) << 1;
+
+//         a = a ^ b;
+//         b = carry;
+//     }
+
+//     return a;
+// }

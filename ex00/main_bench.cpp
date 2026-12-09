@@ -1,106 +1,38 @@
+// ./build/main_bench --benchmark_format=json > bench.json
 
 #include <benchmark/benchmark.h>
+#include "main.hpp"
 
-#include <algorithm>
-#include <numeric>
-#include <string>
-#include <vector>
+#include <cstdint>
 
-// Generate input data
-static std::vector<int> GenerateData(int n) {
-    std::vector<int> data(n);
-    // std::iota(data.begin(), data.end(), 1);
-
-	std::iota(data.rbegin(), data.rend(), 1);
-    return data;
-}
-
-// O(1) - Constant Time
-static void BM_Constant(benchmark::State& state) {
-    auto data = GenerateData(state.range(0));
+// Benchmark adder()
+static void BM_Adder(benchmark::State& state) {
+    uint32_t a = static_cast<uint32_t>(state.range(0));
+    uint32_t b = static_cast<uint32_t>(state.range(1));
 
     for (auto _ : state) {
-        benchmark::DoNotOptimize(data[data.size() / 2]);
-    }
-}
-
-// O(log n) - Binary Search
-static void BM_BinarySearch(benchmark::State& state) {
-    auto data = GenerateData(state.range(0));
-
-    for (auto _ : state) {
-        auto result = std::binary_search(
-            data.begin(), data.end(), data.back()
-        );
+        uint32_t result = adder(a, b);
         benchmark::DoNotOptimize(result);
     }
 }
 
-// O(n) - Linear Search
-static void BM_LinearSearch(benchmark::State& state) {
-    auto data = GenerateData(state.range(0));
+// Register benchmarks with different input values
+BENCHMARK(BM_Adder)
+    ->Args({10, 20})
+    ->Args({20, 40})
+    ->Args({50, 100})
+    ->Args({100, 200})
+    ->Args({200, 400})
+    ->Args({500, 1000})
+    ->Args({1000, 2000})
+    ->Args({2000, 4000})
+    ->Args({5000, 10000})
+    ->Args({10000, 20000})
+    ->Args({20000, 40000})
+    ->Args({50000, 100000})
+    ->Args({100000, 200000})
+    ->Args({200000, 400000})
+    ->Args({500000, 1000000})
+    ->Args({1000000, 2000000});
 
-    for (auto _ : state) {
-        auto result = std::find(
-            data.begin(), data.end(), data.back()
-        );
-        benchmark::DoNotOptimize(result);
-    }
-}
-
-// O(n log n) - Sorting
-static void BM_MergeSort(benchmark::State& state) {
-    auto original = GenerateData(state.range(0));
-
-    for (auto _ : state) {
-        auto data = original;
-
-        std::stable_sort(data.begin(), data.end());
-
-        benchmark::DoNotOptimize(data);
-    }
-}
-
-// O(n^2) - Bubble Sort
-static void BM_BubbleSort(benchmark::State& state) {
-    auto original = GenerateData(state.range(0));
-
-    for (auto _ : state) {
-        auto data = original;
-
-        for (size_t i = 0; i < data.size(); i++) {
-            for (size_t j = 0; j + 1 < data.size() - i; j++) {
-                if (data[j] > data[j + 1]) {
-                    std::swap(data[j], data[j + 1]);
-                }
-            }
-        }
-
-        benchmark::DoNotOptimize(data);
-    }
-}
-
-// Register benchmarks
-
-BENCHMARK(BM_Constant)
-    ->DenseRange(1024, 65536, 4096)
-    ->Complexity();
-
-BENCHMARK(BM_BinarySearch)
-    ->DenseRange(1024, 65536, 4096)
-    ->Complexity();
-
-BENCHMARK(BM_LinearSearch)
-    ->DenseRange(1024, 2048, 4096)
-    ->Complexity();
-
-BENCHMARK(BM_MergeSort)
-    ->DenseRange(1024, 65536, 4096)
-    ->Complexity();
-
-BENCHMARK(BM_BubbleSort)
-    ->DenseRange(128, 8192, 512)
-    ->Complexity();
-
-// Main
 BENCHMARK_MAIN();

@@ -39,9 +39,9 @@ int main(int argc, char const *argv[])
         print_bits(expected);
 
         if (res == expected)
-            printf("PASS\n");
+            printf("\033[32mPASS\033[0m\n");
         else
-            printf("FAIL\n");
+            printf("\033[31mFAIL\033[0m\n");
     }
 
     return 0;

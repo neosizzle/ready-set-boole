@@ -1,3 +1,4 @@
+
 #!/usr/bin/env python3
 
 import json
@@ -15,16 +16,17 @@ from plotly.subplots import make_subplots
 
 OUTPUT_HTML = "complexity_analysis.html"
 
+# Height allocated to each subplot (pixels).
+SUBPLOT_HEIGHT = 750
+
 COMPLEXITIES = {
     "Constant": lambda n: 1,
+    "LogN": lambda n: math.log2(n),
     "Linear": lambda n: n,
     "NLogN": lambda n: n * math.log2(n),
-    "LogN": lambda n: math.log2(n),
     "Quadratic": lambda n: n ** 2,
 }
 
-# Fixed color per complexity so a given reference curve looks the
-# same in every subplot. None of these is the measured-trace blue.
 REFERENCE_COLORS = {
     "Constant": "#ff7f0e",
     "Linear": "#d62728",
@@ -80,14 +82,31 @@ def load_results(result_file):
             (n, time)
         )
 
-        # Capture the real unit reported by Google Benchmark
-        # instead of assuming nanoseconds.
         units.setdefault(
             benchmark_name,
             item.get("time_unit", "ns")
         )
 
     return benchmarks, units
+
+
+# ==========================================
+# Fit reference curves
+# ==========================================
+
+def fit_scale(n_values, times, function):
+
+    # Least-squares fit of log(t) = log(c) + log(f(n)), i.e. geometric mean of t / f(n).
+    log_ratios = [
+        math.log(t) - math.log(function(n))
+        for n, t in zip(n_values, times)
+        if t > 0 and function(n) > 0
+    ]
+
+    if not log_ratios:
+        return None
+
+    return math.exp(sum(log_ratios) / len(log_ratios))
 
 
 # ==========================================
@@ -101,10 +120,12 @@ def plot_results(benchmarks, units):
     if not algorithms:
         raise RuntimeError("No benchmark measurements found.")
 
-    # vertical_spacing must be <= 1 / (rows - 1); keep it safe for
-    # large numbers of algorithms.
     rows = len(algorithms)
-    vertical_spacing = min(0.08, 1.0 / max(rows - 1, 1))
+
+    vertical_spacing = min(
+        0.06,
+        0.5 / max(rows - 1, 1)
+    )
 
     fig = make_subplots(
         rows=rows,
@@ -156,26 +177,13 @@ def plot_results(benchmarks, units):
 
         for name, function in COMPLEXITIES.items():
 
-            # Anchor the reference curve at the first point whose
-            # theoretical value is non-zero. This avoids dividing by
-            # zero for LogN / NLogN when the smallest N is 1
-            # (log2(1) == 0).
-            anchor = next(
-                (
-                    (n, t)
-                    for n, t in zip(n_values, times)
-                    if function(n) != 0
-                ),
-                None
-            )
+            scale = fit_scale(n_values, times, function)
 
-            if anchor is None:
+            if scale is None:
                 continue
 
-            anchor_n, anchor_time = anchor
-
             reference = [
-                anchor_time * function(n) / function(anchor_n)
+                scale * function(n) if function(n) > 0 else None
                 for n in n_values
             ]
 
@@ -212,14 +220,16 @@ def plot_results(benchmarks, units):
             title_text="Input size (N)",
             type="log",
             row=index,
-            col=1
+            col=1,
+            automargin=True
         )
 
         fig.update_yaxes(
             title_text=f"CPU time ({unit})",
             type="log",
             row=index,
-            col=1
+            col=1,
+            automargin=True
         )
 
     # ==========================================
@@ -227,17 +237,30 @@ def plot_results(benchmarks, units):
     # ==========================================
 
     fig.update_layout(
-        title="Algorithm Complexity Analysis",
-        height=500 * rows,
+        title=dict(
+            text="Algorithm Complexity Analysis",
+            y=0.98,
+            x=0.5,
+            xanchor="center"
+        ),
+
+        # Give every subplot more vertical space.
+        height=SUBPLOT_HEIGHT * rows,
+
         template="plotly_white",
         hovermode="closest",
-        # Extra top room so the horizontal legend and the toggle
-        # buttons don't sit on top of the first subplot's title.
-        margin=dict(t=160),
+
+        margin=dict(
+            t=240,
+            b=100,
+            l=100,
+            r=60
+        ),
+
         legend=dict(
             orientation="h",
-            yanchor="bottom",
-            y=1.01,
+            yanchor="top",
+            y=1.0,
             xanchor="left",
             x=0
         )
@@ -249,12 +272,17 @@ def plot_results(benchmarks, units):
 
     def axis_relayout(x_type, y_type):
         """Build a relayout dict that targets EVERY subplot's axes."""
+
         relayout = {}
+
         for i in range(1, rows + 1):
+
             x_key = "xaxis" if i == 1 else f"xaxis{i}"
             y_key = "yaxis" if i == 1 else f"yaxis{i}"
+
             relayout[f"{x_key}.type"] = x_type
             relayout[f"{y_key}.type"] = y_type
+
         return relayout
 
     buttons = [
@@ -287,9 +315,10 @@ def plot_results(benchmarks, units):
                 direction="right",
                 buttons=buttons,
                 x=0,
-                y=1.06,
+                y=1.12,
                 xanchor="left",
-                yanchor="bottom"
+                yanchor="bottom",
+                pad=dict(t=5, b=5)
             )
         ]
     )
@@ -301,7 +330,12 @@ def plot_results(benchmarks, units):
     fig.write_html(
         OUTPUT_HTML,
         include_plotlyjs=True,
-        full_html=True
+        full_html=True,
+        config={
+            "responsive": True,
+            "scrollZoom": True,
+            "displaylogo": False
+        }
     )
 
     print(f"Interactive graph saved to {OUTPUT_HTML}")
@@ -316,16 +350,20 @@ def plot_results(benchmarks, units):
 def main():
 
     if len(sys.argv) != 2:
+
         print(
             f"Usage: python {Path(sys.argv[0]).name} "
             "<result_file.json>"
         )
+
         sys.exit(1)
 
     result_file = Path(sys.argv[1])
 
     if not result_file.is_file():
+
         print(f"Error: Result file not found: {result_file}")
+
         sys.exit(1)
 
     try:
@@ -346,6 +384,7 @@ def main():
             print(f"\n{algorithm}")
 
             for n, time in sorted(measurements):
+
                 print(
                     f"  N = {n:<10} CPU Time = {time} {unit}"
                 )
@@ -357,7 +396,9 @@ def main():
         print("\nBenchmark analysis completed.")
 
     except Exception as error:
+
         print(f"Error: {error}")
+
         sys.exit(1)
 
 

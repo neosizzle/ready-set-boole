@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Adder — bit by bit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: light dark;
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+
+    --bg:        #eef1f6;
+    --panel:     #ffffff;
+    --panel-2:   #f3f5f9;
+    --ink:       #171b24;
+    --ink-dim:   #5a6273;
+    --line:      #d7dce5;
+    --line-soft: #e6eaf1;
+
+    --signal:    #1f6feb;   /* active column / scan head */
+    --one:       #0e9f6e;   /* a set bit */
+    --one-ink:   #ffffff;
+    --zero-ink:  #aeb6c4;
+    --carry:     #d98014;   /* carry line */
+    --res:       #7c3aed;   /* result lane accent */
+    --ok:        #0e9f6e;
+    --warn:      #c2410c;
+
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --sans: "Space Grotesk", system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  }
+
+  :root:not([data-theme="light"]) {
+    @media (prefers-color-scheme: dark) {
+      --bg:        #0a0d13;
+      --panel:     #10141d;
+      --panel-2:   #151b26;
+      --ink:       #e7ebf3;
+      --ink-dim:   #8a93a6;
+      --line:      #222a38;
+      --line-soft: #1a212d;
+      --signal:    #58a6ff;
+      --one:       #3fd48a;
+      --one-ink:   #04140c;
+      --zero-ink:  #4a5568;
+      --carry:     #f0a93a;
+      --res:       #b48cff;
+      --ok:        #3fd48a;
+      --warn:      #f2863f;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg:        #0a0d13;
+    --panel:     #10141d;
+    --panel-2:   #151b26;
+    --ink:       #e7ebf3;
+    --ink-dim:   #8a93a6;
+    --line:      #222a38;
+    --line-soft: #1a212d;
+    --signal:    #58a6ff;
+    --one:       #3fd48a;
+    --one-ink:   #04140c;
+    --zero-ink:  #4a5568;
+    --carry:     #f0a93a;
+    --res:       #b48cff;
+    --ok:        #3fd48a;
+    --warn:      #f2863f;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background:
+      radial-gradient(120% 80% at 50% -10%, color-mix(in srgb, var(--signal) 7%, transparent), transparent 60%),
+      var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100%;
+  }
+  body::before {
+    content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px);
+    background: var(--bg); z-index: 50;
+  }
+
+  .wrap { max-width: 1120px; margin: 0 auto; padding: clamp(16px, 3vw, 34px) clamp(14px, 3vw, 28px) 56px; }
+
+  /* ---- header ---- */
+  header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 22px; }
+  .title { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  h1 {
+    font-family: var(--mono); font-weight: 800; font-size: clamp(26px, 5.4vw, 46px);
+    letter-spacing: -0.02em; margin: 0; line-height: 1;
+  }
+  h1 .op { color: var(--signal); }
+  .tagline { color: var(--ink-dim); font-size: 14px; max-width: 46ch; margin: 8px 0 0; }
+  .theme-btn {
+    font-family: var(--mono); font-size: 13px; cursor: pointer;
+    background: var(--panel); color: var(--ink-dim); border: 1px solid var(--line);
+    border-radius: 999px; padding: 7px 13px; transition: color .15s, border-color .15s;
+  }
+  .theme-btn:hover { color: var(--ink); border-color: var(--signal); }
+
+  /* ---- inputs ---- */
+  .inputs { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 20px; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-family: var(--mono); font-size: 12px; color: var(--ink-dim); }
+  .field input {
+    font-family: var(--mono); font-size: 18px; font-weight: 600;
+    width: 170px; padding: 9px 12px; color: var(--ink);
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    outline: none; transition: border-color .15s, box-shadow .15s;
+  }
+  .field input:focus { border-color: var(--signal); box-shadow: 0 0 0 3px color-mix(in srgb, var(--signal) 22%, transparent); }
+  .inbtns { display: flex; gap: 8px; }
+  button.act {
+    font-family: var(--mono); font-size: 14px; font-weight: 600; cursor: pointer;
+    padding: 10px 16px; border-radius: 10px; border: 1px solid transparent;
+    background: var(--signal); color: #fff; transition: filter .15s, transform .05s;
+  }
+  button.act:hover { filter: brightness(1.07); }
+  button.act:active { transform: translateY(1px); }
+  button.ghost { background: var(--panel); color: var(--ink); border-color: var(--line); }
+  button.ghost:hover { border-color: var(--signal); filter: none; }
+
+  /* ---- board ---- */
+  .board {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+    padding: 18px clamp(14px, 2.4vw, 22px); margin-bottom: 18px;
+    box-shadow: 0 1px 0 var(--line-soft);
+  }
+  .scan { overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+  .lanes { display: inline-flex; flex-direction: column; gap: 4px; position: relative; min-width: 100%; }
+
+  .lane { display: flex; align-items: center; gap: 0; }
+  .lane-tag {
+    font-family: var(--mono); font-weight: 700; font-size: 13px; width: 58px; flex: 0 0 58px;
+    display: flex; flex-direction: column; gap: 1px; padding-right: 10px; text-align: right;
+    align-items: flex-end; position: sticky; left: 0; background: var(--panel); z-index: 2;
+  }
+  .lane-tag .nm { color: var(--ink); }
+  .lane-tag .dec { color: var(--ink-dim); font-size: 11px; font-weight: 500; }
+  .lane-tag.a .nm  { color: var(--signal); }
+  .lane-tag.b .nm  { color: var(--ink); }
+  .lane-tag.r .nm  { color: var(--res); }
+
+  .cells { display: flex; }
+  .cell {
+    --w: clamp(17px, 2.5vw, 26px);
+    width: var(--w); height: calc(var(--w) * 1.18);
+    margin: 0 1px; border-radius: 5px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--mono); font-weight: 700; font-size: clamp(11px, 1.5vw, 14px);
+    border: 1px solid var(--line-soft); background: var(--panel-2);
+    color: var(--zero-ink); position: relative;
+    transition: background .18s, color .18s, border-color .18s, box-shadow .18s;
+  }
+  .cell.byte-gap { margin-left: 11px; }
+  .cell.one { background: var(--one); color: var(--one-ink); border-color: transparent; }
+  .lane.r .cell.one { background: var(--res); }
+  .cell.active { box-shadow: 0 0 0 2px var(--signal), 0 0 12px color-mix(in srgb, var(--signal) 45%, transparent); border-color: var(--signal); z-index: 1; }
+  .cell.flash { animation: pop .42s ease; }
+  @keyframes pop {
+    0% { transform: translateY(-3px) scale(1.14); box-shadow: 0 0 0 3px var(--signal), 0 0 16px var(--signal); }
+    100% { transform: none; }
+  }
+
+  /* carry track */
+  .lane.carry .cell {
+    height: calc(var(--w) * 0.62); background: transparent; border: none; color: var(--carry);
+    font-size: 12px; align-items: flex-end;
+  }
+  .carrydot {
+    width: 9px; height: 9px; border-radius: 50%; background: transparent;
+    border: 1.5px solid var(--line); transition: all .18s;
+  }
+  .lane.carry .cell.on .carrydot {
+    background: var(--carry); border-color: var(--carry);
+    box-shadow: 0 0 10px var(--carry); animation: blip .5s ease;
+  }
+  @keyframes blip { 0% { transform: scale(1.7); } 100% { transform: scale(1); } }
+
+  /* index ruler */
+  .lane.ruler .cell {
+    height: 16px; background: transparent; border: none; color: var(--ink-dim);
+    font-size: 9px; font-weight: 500;
+  }
+  .lane.ruler .cell.active { box-shadow: none; color: var(--signal); font-weight: 700; }
+
+  /* ---- controls ---- */
+  .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
+  .tbtn {
+    font-family: var(--mono); font-size: 15px; cursor: pointer; width: 42px; height: 42px;
+    display: grid; place-items: center; border-radius: 10px;
+    background: var(--panel); border: 1px solid var(--line); color: var(--ink);
+    transition: border-color .15s, color .15s, background .15s;
+  }
+  .tbtn:hover { border-color: var(--signal); color: var(--signal); }
+  .tbtn.play { width: auto; padding: 0 18px; gap: 8px; background: var(--signal); color: #fff; border-color: transparent; font-weight: 700; }
+  .tbtn.play:hover { color: #fff; filter: brightness(1.07); }
+  .speed { display: flex; align-items: center; gap: 8px; margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--ink-dim); }
+  .speed input { accent-color: var(--signal); width: 120px; }
+  .progress { font-family: var(--mono); font-size: 12px; color: var(--ink-dim); }
+
+  /* ---- lower grid ---- */
+  .lower { display: grid; grid-template-columns: 1fr; gap: 16px; }
+  @media (min-width: 860px) { .lower { grid-template-columns: 1fr 1.05fr; } }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .card-head {
+    font-family: var(--mono); font-size: 12px; color: var(--ink-dim);
+    padding: 11px 16px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center;
+  }
+  .chip { font-family: var(--mono); font-size: 11px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink-dim); }
+  .chip.on { background: color-mix(in srgb, var(--carry) 18%, transparent); color: var(--carry); border-color: color-mix(in srgb, var(--carry) 45%, transparent); }
+
+  .narr { padding: 18px 16px; min-height: 96px; }
+  .narr .step { font-family: var(--mono); font-size: 11px; color: var(--signal); margin: 0 0 7px; }
+  .narr .desc { font-size: 16.5px; margin: 0; }
+  .narr .desc code { font-family: var(--mono); background: var(--panel-2); padding: 1px 5px; border-radius: 5px; font-size: 0.9em; }
+
+  .readout { display: flex; gap: 20px; flex-wrap: wrap; padding: 14px 16px; border-top: 1px solid var(--line-soft); font-family: var(--mono); font-size: 13px; }
+  .readout .ro { display: flex; flex-direction: column; }
+  .readout .ro .k { font-size: 10px; color: var(--ink-dim); }
+  .readout .ro .v { font-size: 16px; font-weight: 700; }
+  .verdict { font-family: var(--mono); font-size: 13px; padding: 10px 16px; border-top: 1px solid var(--line-soft); color: var(--ink-dim); }
+  .verdict.ok { color: var(--ok); }
+  .verdict.warn { color: var(--warn); }
+
+  /* code */
+  pre.code { margin: 0; padding: 12px 0; max-height: 420px; overflow: auto; position: relative; background: var(--panel-2); scrollbar-width: thin; }
+  .cl {
+    font-family: var(--mono); font-size: 13px; line-height: 1.62; white-space: pre;
+    padding: 0 16px 0 46px; position: relative; color: var(--ink-dim); border-left: 3px solid transparent;
+    transition: background .15s, color .15s, border-color .15s;
+  }
+  .cl .ln { position: absolute; left: 0; width: 38px; text-align: right; color: color-mix(in srgb, var(--ink-dim) 60%, transparent); user-select: none; }
+  .cl.hot { background: color-mix(in srgb, var(--signal) 14%, transparent); color: var(--ink); border-left-color: var(--signal); }
+
+  @media (prefers-reduced-motion: reduce) { * { animation-duration: .001ms !important; transition-duration: .001ms !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="title"><h1>a <span class="op">+</span> b<span style="color:var(--ink-dim)">, bit by bit</span></h1></div>
+    </div>
+    <button class="theme-btn" id="theme" title="Toggle theme">◐ theme</button>
+  </header>
+
+  <div class="inputs">
+    <div class="field"><label for="ina">a</label><input id="ina" value="23" inputmode="numeric" autocomplete="off" spellcheck="false"></div>
+    <div class="field"><label for="inb">b</label><input id="inb" value="13" inputmode="numeric" autocomplete="off" spellcheck="false"></div>
+    <div class="inbtns">
+      <button class="act" id="go">Load</button>
+      <button class="act ghost" id="rand">Random</button>
+    </div>
+  </div>
+
+  <div class="board">
+    <div class="scan" id="scan">
+      <div class="lanes" id="lanes"></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="tbtn" id="reset" title="Reset">⏮</button>
+    <button class="tbtn" id="back" title="Step back">◀</button>
+    <button class="tbtn play" id="play" title="Play / pause"><span id="playicon">▶</span><span id="playlabel">Play</span></button>
+    <button class="tbtn" id="fwd" title="Step forward">▶</button>
+    <span class="progress" id="prog">0 / 0</span>
+    <span class="speed">slow<input type="range" id="speed" min="1" max="100" value="62">fast</span>
+  </div>
+
+  <div class="lower">
+    <div class="card">
+      <div class="card-head"><span>execution trace</span><span class="chip" id="carrychip">carry_over = 0</span></div>
+      <div class="narr"><p class="step" id="step">ready</p><p class="desc" id="desc">Press <strong>Play</strong> to run the addition one bit at a time.</p></div>
+      <div class="readout">
+        <div class="ro"><span class="k">a (live, mutates)</span><span class="v" id="ro-a" style="color:var(--signal)">—</span></div>
+        <div class="ro"><span class="k">b</span><span class="v" id="ro-b">—</span></div>
+        <div class="ro"><span class="k">res</span><span class="v" id="ro-res" style="color:var(--res)">—</span></div>
+      </div>
+      <div class="verdict" id="verdict">expected a + b = —</div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><span>adder.c — your loop</span><span class="chip">names shortened</span></div>
+      <pre class="code" id="code"></pre>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const SIZE = 32;
+
+  // ---- theme ----
+  const root = document.documentElement, themeBtn = document.getElementById("theme");
+  try { const t = localStorage.getItem("adder-theme"); if (t) root.setAttribute("data-theme", t); } catch (e) {}
+  themeBtn.addEventListener("click", () => {
+    const dark = getComputedStyle(root).getPropertyValue("--bg").trim().startsWith("#0") || root.getAttribute("data-theme") === "dark";
+    const next = dark ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem("adder-theme", next); } catch (e) {}
+  });
+
+  // ---- bit helpers (32-bit unsigned) ----
+  const u32 = x => x >>> 0;
+  const getBit = (n, i) => (n >>> i) & 1;
+  const setBit = (n, i, b) => b ? u32(n | (1 << i)) : u32(n & ~(1 << i));
+
+  // ---- source shown in the code panel (faithful to the algorithm) ----
+  const SRC = [
+    "uint32_t adder(uint32_t a, uint32_t b) {",
+    "    uint32_t res = 0;",
+    "    int carry_over = 0;",
+    "    for (int i = 0; i < SIZE; i++) {",
+    "        if (carry_over) {",
+    "            int tmp = get_bit(a, i);",
+    "            a = set_bit(a, i, tmp ^ 1);",
+    "            if (!(tmp & 1)) carry_over = 0;",
+    "        }",
+    "        int ba = get_bit(a, i);",
+    "        int bb = get_bit(b, i);",
+    "        res = set_bit(res, i, ba ^ bb);",
+    "        if (carry_over) continue;",
+    "        if (ba & bb) carry_over = 1;",
+    "    }",
+    "    return res;",
+    "}"
+  ];
+  const LINES = {
+    init: [1, 2], enter: [3],
+    "carry-flip": [4, 5, 6], "carry-clear": [7], "carry-keep": [7],
+    xor: [9, 10, 11], continue: [12], "and-carry": [13], "no-carry": [13], done: [15]
+  };
+  const PHASE_LABEL = {
+    init: "init", enter: "loop i", "carry-flip": "absorb carry", "carry-clear": "carry stops",
+    "carry-keep": "carry rolls", xor: "res[i] = a^b", continue: "continue", "and-carry": "new carry", "no-carry": "no carry", done: "done"
+  };
+
+  // ---- simulate: record every micro-step as a frame ----
+  function simulate(a0, b0) {
+    let a = u32(a0), b = u32(b0), res = 0, carry = 0;
+    const frames = [];
+    const push = (phase, i, extra) => {
+      let carryCol = null;
+      if (carry) carryCol = (phase === "continue" || phase === "and-carry") ? i + 1 : i;
+      frames.push(Object.assign({ a: u32(a), b: u32(b), res: u32(res), carry, i, phase, carryCol, flashRow: null, flashCol: null }, extra));
+    };
+    push("init", -1, { desc: "Start — <code>res = 0</code>, <code>carry_over = 0</code>." });
+    for (let i = 0; i < SIZE; i++) {
+      push("enter", i, { desc: `Bit <code>${i}</code> — begin this iteration.` });
+      if (carry) {
+        const tmp = getBit(a, i);
+        a = setBit(a, i, tmp ^ 1);
+        push("carry-flip", i, { desc: `Carry is pending, so flip <code>a[${i}]</code> from <code>${tmp}</code> to <code>${tmp ^ 1}</code> to add it in.`, flashRow: "a", flashCol: i });
+        if (!(tmp & 1)) { carry = 0; push("carry-clear", i, { desc: `<code>a[${i}]</code> was 0, so the carry lands here and stops. <code>carry_over → 0</code>.` }); }
+        else { push("carry-keep", i, { desc: `<code>a[${i}]</code> was 1, so it rolls to 0 and the carry keeps moving left. <code>carry_over</code> stays 1.` }); }
+      }
+      const ba = getBit(a, i), bb = getBit(b, i);
+      res = setBit(res, i, ba ^ bb);
+      push("xor", i, { desc: `<code>res[${i}] = a[${i}] ^ b[${i}] = ${ba} ^ ${bb} = ${ba ^ bb}</code>.`, flashRow: "r", flashCol: i });
+      if (carry) { push("continue", i, { desc: `<code>carry_over</code> is still 1 → skip the AND check and continue.` }); continue; }
+      if (ba & bb) { carry = 1; push("and-carry", i, { desc: `<code>a[${i}] & b[${i}] = 1</code> → raise <code>carry_over</code> for the next bit.` }); }
+      else { push("no-carry", i, { desc: `<code>a[${i}] & b[${i}] = 0</code> → no new carry.` }); }
+    }
+    push("done", SIZE, { desc: `Finished — <code>res = ${u32(res)}</code>.` });
+    return frames;
+  }
+
+  // ---- build static DOM (lanes + code) ----
+  const lanesEl = document.getElementById("lanes");
+  const scanEl = document.getElementById("scan");
+  const cellRefs = { a: [], b: [], r: [], carry: [], ruler: [] };
+
+  function buildLane(kind, tagName, decId) {
+    const lane = document.createElement("div");
+    lane.className = "lane " + kind;
+    if (tagName !== null) {
+      const tag = document.createElement("div");
+      tag.className = "lane-tag " + kind;
+      tag.innerHTML = `<span class="nm">${tagName}</span><span class="dec" id="${decId}">0</span>`;
+      lane.appendChild(tag);
+    } else {
+      const spacer = document.createElement("div");
+      spacer.className = "lane-tag"; spacer.style.background = "transparent";
+      lane.appendChild(spacer);
+    }
+    const cells = document.createElement("div");
+    cells.className = "cells";
+    for (let col = SIZE - 1; col >= 0; col--) {
+      const c = document.createElement("div");
+      c.className = "cell" + ((col === 23 || col === 15 || col === 7) ? " byte-gap" : "");
+      c.dataset.bit = col;
+      if (kind === "carry") c.innerHTML = '<span class="carrydot"></span>';
+      else if (kind === "ruler") c.textContent = col;
+      else c.textContent = "0";
+      cells.appendChild(c);
+      if (cellRefs[kind]) cellRefs[kind][col] = c;
+    }
+    lane.appendChild(cells);
+    return lane;
+  }
+
+  lanesEl.appendChild(buildLane("carry", null, null));
+  lanesEl.appendChild(buildLane("a", "a", "dec-a"));
+  lanesEl.appendChild(buildLane("b", "b", "dec-b"));
+  lanesEl.appendChild(buildLane("r", "res", "dec-r"));
+  lanesEl.appendChild(buildLane("ruler", null, null));
+
+  const codeEl = document.getElementById("code");
+  const lineEls = [];
+  SRC.forEach((text, idx) => {
+    const div = document.createElement("div");
+    div.className = "cl";
+    div.innerHTML = `<span class="ln">${idx}</span>${text.replace(/&/g, "&amp;").replace(/</g, "&lt;")}`;
+    codeEl.appendChild(div);
+    lineEls.push(div);
+  });
+
+  // ---- render a frame ----
+  const el = id => document.getElementById(id);
+  const decA = el("dec-a"), decB = el("dec-b"), decR = el("dec-r");
+  let lastFlash = null;
+
+  function paintLane(kind, value, activeCol) {
+    for (let col = 0; col < SIZE; col++) {
+      const cell = cellRefs[kind][col];
+      const bit = getBit(value, col);
+      cell.classList.toggle("one", bit === 1);
+      cell.textContent = String(bit);
+      cell.classList.toggle("active", col === activeCol);
+    }
+  }
+
+  function render(f, doFlash) {
+    paintLane("a", f.a, f.i);
+    paintLane("b", f.b, f.i);
+    paintLane("r", f.res, f.i);
+
+    for (let col = 0; col < SIZE; col++) {
+      cellRefs.carry[col].classList.toggle("on", col === f.carryCol);
+      cellRefs.ruler[col].classList.toggle("active", col === f.i);
+    }
+
+    // flash the cell this step wrote
+    if (lastFlash) { lastFlash.classList.remove("flash"); lastFlash = null; }
+    if (doFlash && f.flashRow && f.flashCol != null) {
+      const cell = cellRefs[f.flashRow][f.flashCol];
+      void cell.offsetWidth; cell.classList.add("flash"); lastFlash = cell;
+    }
+
+    // code highlight
+    const hot = LINES[f.phase] || [];
+    lineEls.forEach((ln, i) => ln.classList.toggle("hot", hot.includes(i)));
+    if (hot.length) {
+      const target = lineEls[hot[0]];
+      const top = target.offsetTop - codeEl.clientHeight / 2 + target.clientHeight / 2;
+      codeEl.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    }
+
+    // narration
+    el("step").textContent = (f.i >= 0 && f.i < SIZE ? "bit " + f.i + " · " : "") + (PHASE_LABEL[f.phase] || f.phase);
+    el("desc").innerHTML = f.desc;
+
+    // carry chip
+    const chip = el("carrychip");
+    chip.textContent = "carry_over = " + f.carry;
+    chip.classList.toggle("on", f.carry === 1);
+
+    // readouts
+    decA.textContent = f.a; decB.textContent = f.b; decR.textContent = f.res;
+    el("ro-a").textContent = f.a + (f.a !== origA ? "  (was " + origA + ")" : "");
+    el("ro-b").textContent = f.b;
+    el("ro-res").textContent = f.res;
+
+    // follow the scan head horizontally
+    if (f.i >= 0 && f.i < SIZE) {
+      const cell = cellRefs.r[f.i];
+      const target = cell.offsetLeft - scanEl.clientWidth / 2 + cell.clientWidth / 2;
+      scanEl.scrollTo({ left: Math.max(0, target), behavior: "smooth" });
+    }
+
+    // verdict
+    const v = el("verdict");
+    const expected = origA + origB;
+    if (f.phase === "done") {
+      const over = expected > 0xFFFFFFFF;
+      if (over) { v.className = "verdict warn"; v.textContent = `res = ${f.res} — a + b = ${expected} overflowed 32 bits (wrapped mod 2³²).`; }
+      else if (f.res === expected) { v.className = "verdict ok"; v.textContent = `✓ res = ${f.res} = a + b. The carry resolved all the way through.`; }
+      else { v.className = "verdict warn"; v.textContent = `res = ${f.res}, expected ${expected}.`; }
+    } else {
+      v.className = "verdict"; v.textContent = `expected a + b = ${expected}`;
+    }
+
+    el("prog").textContent = (idx + 1) + " / " + frames.length;
+  }
+
+  // ---- playback ----
+  let frames = [], idx = 0, origA = 0, origB = 0, playing = false, timer = null;
+
+  function delay() { const s = +el("speed").value; return Math.round(1040 - s * 9.6); } // 1..100 -> ~1030..80ms
+  function setPlayUI() { el("playicon").textContent = playing ? "⏸" : "▶"; el("playlabel").textContent = playing ? "Pause" : "Play"; }
+
+  function tick() {
+    if (!playing) return;
+    if (idx >= frames.length - 1) { stop(); return; }
+    idx++; render(frames[idx], true);
+    timer = setTimeout(tick, delay());
+  }
+  function play() { if (idx >= frames.length - 1) idx = 0; playing = true; setPlayUI(); render(frames[idx], true); timer = setTimeout(tick, delay()); }
+  function stop() { playing = false; setPlayUI(); clearTimeout(timer); }
+  function toggle() { playing ? stop() : play(); }
+  function stepF() { stop(); if (idx < frames.length - 1) { idx++; render(frames[idx], true); } }
+  function stepB() { stop(); if (idx > 0) { idx--; render(frames[idx], false); } }
+  function reset() { stop(); idx = 0; render(frames[idx], false); }
+
+  function parse(str) {
+    str = (str || "").trim().toLowerCase();
+    let n;
+    if (str.startsWith("0x")) n = parseInt(str.slice(2), 16);
+    else if (str.startsWith("0b")) n = parseInt(str.slice(2), 2);
+    else n = parseInt(str, 10);
+    if (!Number.isFinite(n) || n < 0) n = 0;
+    return u32(Math.min(n, 0xFFFFFFFF));
+  }
+
+  function load() {
+    origA = parse(el("ina").value);
+    origB = parse(el("inb").value);
+    el("ina").value = origA; el("inb").value = origB;
+    frames = simulate(origA, origB);
+    idx = 0; stop(); render(frames[0], false);
+  }
+
+  el("go").addEventListener("click", load);
+  el("rand").addEventListener("click", () => {
+    el("ina").value = Math.floor(Math.random() * 65536);
+    el("inb").value = Math.floor(Math.random() * 65536);
+    load(); play();
+  });
+  [el("ina"), el("inb")].forEach(inp => inp.addEventListener("keydown", e => { if (e.key === "Enter") { load(); play(); } }));
+  el("play").addEventListener("click", toggle);
+  el("fwd").addEventListener("click", stepF);
+  el("back").addEventListener("click", stepB);
+  el("reset").addEventListener("click", reset);
+  el("speed").addEventListener("input", () => { if (playing) { clearTimeout(timer); timer = setTimeout(tick, delay()); } });
+
+  document.addEventListener("keydown", e => {
+    if (e.target.tagName === "INPUT") return;
+    if (e.code === "Space") { e.preventDefault(); toggle(); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); stepF(); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); stepB(); }
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>

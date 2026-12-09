@@ -1,0 +1,592 @@
+<title>Gray Code Flip Counter</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  /* Layout: a centered "oscilloscope" stage — two stacked bit rows that light up
+     on change, flanked by live flip tallies and the XOR formula that drives it. */
+  :root {
+    --bg: #f4f6f8;
+    --panel: #ffffff;
+    --panel-2: #eef1f4;
+    --ink: #11161c;
+    --ink-soft: #5a6572;
+    --line: #d9dee4;
+    --accent: #0e9db4;      /* gray code — the hero signal */
+    --accent-dim: #0e9db422;
+    --warn: #e8663d;        /* binary — the noisy one */
+    --warn-dim: #e8663d1f;
+    --bit-off: #e7ebef;
+    --bit-off-ink: #9aa4af;
+    --grid: #e2e7ec;
+    --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+    --font-body: "Inter", ui-sans-serif, system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0b0f14;
+      --panel: #121922;
+      --panel-2: #0e141b;
+      --ink: #e8edf2;
+      --ink-soft: #8795a3;
+      --line: #223040;
+      --accent: #2bd4ee;
+      --accent-dim: #2bd4ee26;
+      --warn: #ff7a52;
+      --warn-dim: #ff7a5222;
+      --bit-off: #1a232e;
+      --bit-off-ink: #4d5c6b;
+      --grid: #18222d;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0b0f14;
+    --panel: #121922;
+    --panel-2: #0e141b;
+    --ink: #e8edf2;
+    --ink-soft: #8795a3;
+    --line: #223040;
+    --accent: #2bd4ee;
+    --accent-dim: #2bd4ee26;
+    --warn: #ff7a52;
+    --warn-dim: #ff7a5222;
+    --bit-off: #1a232e;
+    --bit-off-ink: #4d5c6b;
+    --grid: #18222d;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap {
+    max-width: 920px;
+    margin: 0 auto;
+    padding-inline: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 2.2rem 3rem;
+  }
+
+  header { margin-bottom: 1.6rem; }
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: .72rem;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 .5rem;
+  }
+  h1 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: clamp(1.7rem, 5vw, 2.5rem);
+    line-height: 1.05;
+    letter-spacing: -.02em;
+    margin: 0 0 .5rem;
+    text-wrap: balance;
+  }
+  header p {
+    margin: 0;
+    max-width: 62ch;
+    color: var(--ink-soft);
+    font-size: .98rem;
+  }
+
+  .stage {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: clamp(1rem, 3vw, 1.6rem);
+    margin-bottom: 1.1rem;
+  }
+
+  /* decimal readout row */
+  .readout {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: .5rem 1.2rem;
+    margin-bottom: 1.3rem;
+  }
+  .readout .big {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: clamp(2.2rem, 9vw, 3.4rem);
+    line-height: 1;
+    letter-spacing: -.03em;
+    font-variant-numeric: tabular-nums;
+  }
+  .readout .meta {
+    font-family: var(--font-mono);
+    font-size: .8rem;
+    color: var(--ink-soft);
+  }
+  .readout .meta b { color: var(--ink); font-weight: 500; }
+
+  .row { margin-bottom: 1.15rem; }
+  .row:last-child { margin-bottom: 0; }
+  .rowhead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    margin-bottom: .45rem;
+    flex-wrap: wrap;
+  }
+  .rowname {
+    font-family: var(--font-mono);
+    font-size: .78rem;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+  }
+  .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+  .dot.bin { background: var(--warn); }
+  .dot.gray { background: var(--accent); }
+
+  .flipbadge {
+    font-family: var(--font-mono);
+    font-size: .74rem;
+    padding: .18rem .5rem;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    color: var(--ink-soft);
+    white-space: nowrap;
+  }
+  .flipbadge b { font-weight: 600; }
+  .flipbadge.hot-bin { background: var(--warn-dim); border-color: var(--warn); color: var(--warn); }
+  .flipbadge.hot-gray { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+
+  .bits {
+    display: flex;
+    gap: clamp(5px, 1.5vw, 10px);
+  }
+  .bit {
+    flex: 1 1 0;
+    min-width: 0;
+    aspect-ratio: 1 / 1.08;
+    max-height: 72px;
+    display: grid;
+    place-items: center;
+    border-radius: 9px;
+    background: var(--bit-off);
+    color: var(--bit-off-ink);
+    font-family: var(--font-mono);
+    font-weight: 600;
+    font-size: clamp(1rem, 4.5vw, 1.7rem);
+    border: 1.5px solid transparent;
+    transition: background .18s ease, color .18s ease, border-color .18s ease, transform .18s ease;
+  }
+  .bit.on-bin { background: var(--warn); color: #fff; }
+  .bit.on-gray { background: var(--accent); color: #04232a; }
+  .bit.changed { border-color: var(--ink); }
+  .bit.flash { animation: flash .5s ease; }
+  @keyframes flash {
+    0% { transform: translateY(-5px) scale(1.08); box-shadow: 0 0 0 3px var(--ink); }
+    100% { transform: none; box-shadow: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bit { transition: none; }
+    .bit.flash { animation: none; }
+  }
+
+  /* controls */
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .6rem;
+    margin-bottom: 1.1rem;
+  }
+  button.ctl {
+    font-family: var(--font-body);
+    font-weight: 550;
+    font-size: .9rem;
+    padding: .55rem 1rem;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--ink);
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  button.ctl:hover { border-color: var(--accent); }
+  button.ctl.primary { background: var(--accent); border-color: var(--accent); color: #04232a; }
+  button.ctl.primary:hover { filter: brightness(1.05); }
+  button.ctl:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .spacer { flex: 1 1 auto; }
+  .field {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    font-size: .82rem;
+    color: var(--ink-soft);
+  }
+  select {
+    font-family: var(--font-mono);
+    font-size: .85rem;
+    padding: .4rem .5rem;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  /* tally comparison */
+  .tally {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .9rem;
+    margin-bottom: 1.1rem;
+  }
+  .tcard {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 1rem 1.1rem;
+  }
+  .tcard h3 {
+    margin: 0 0 .15rem;
+    font-family: var(--font-mono);
+    font-size: .74rem;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+    display: flex; align-items: center; gap: .4rem;
+  }
+  .tcard .num {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: clamp(1.8rem, 7vw, 2.6rem);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .tcard.bin .num { color: var(--warn); }
+  .tcard.gray .num { color: var(--accent); }
+  .tcard .sub { font-size: .8rem; color: var(--ink-soft); margin-top: .3rem; }
+  .bar { height: 7px; border-radius: 999px; background: var(--panel-2); margin-top: .7rem; overflow: hidden; }
+  .bar > span { display: block; height: 100%; border-radius: 999px; transition: width .35s ease; }
+  .tcard.bin .bar > span { background: var(--warn); }
+  .tcard.gray .bar > span { background: var(--accent); }
+
+  /* explainer */
+  .explain {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: clamp(1rem, 3vw, 1.5rem);
+  }
+  .explain h2 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 1.15rem;
+    margin: 0 0 .6rem;
+    letter-spacing: -.01em;
+  }
+  .explain p { margin: 0 0 .7rem; color: var(--ink-soft); font-size: .93rem; max-width: 70ch; }
+  .explain p:last-child { margin-bottom: 0; }
+  .explain code, .formula {
+    font-family: var(--font-mono);
+  }
+  .explain code {
+    background: var(--panel-2);
+    padding: .1rem .4rem;
+    border-radius: 5px;
+    color: var(--ink);
+    font-size: .88em;
+  }
+  .formula {
+    display: block;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--accent);
+    border-radius: 8px;
+    padding: .8rem 1rem;
+    margin: .2rem 0 .9rem;
+    font-size: .9rem;
+    color: var(--ink);
+    overflow-x: auto;
+  }
+  .formula .cmt { color: var(--ink-soft); }
+  .live-xor {
+    font-family: var(--font-mono);
+    font-size: .86rem;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .live-xor .op { color: var(--accent); }
+
+  .footnote { margin-top: 1.4rem; font-size: .8rem; color: var(--ink-soft); font-family: var(--font-mono); }
+
+  @media (max-width: 520px) {
+    .tally { grid-template-columns: 1fr; }
+  }
+</style>
+
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Reflected binary · n ^ (n &gt;&gt; 1)</p>
+    <h1>One bit at a time</h1>
+    <p>Watch a counter climb. In ordinary binary, a single increment can flip several bits at once. In Gray code, <strong>exactly one bit ever changes</strong> — the property that makes it useful for encoders, state machines, and error-resistant signalling.</p>
+  </header>
+
+  <div class="stage">
+    <div class="readout">
+      <span class="big" id="dec">0</span>
+      <span class="meta">decimal · <b id="range">0–15</b> &nbsp; step <b id="stepn">0</b></span>
+    </div>
+
+    <div class="row">
+      <div class="rowhead">
+        <span class="rowname"><span class="dot bin"></span>Standard binary</span>
+        <span class="flipbadge" id="binbadge">+<b>0</b> bits this step</span>
+      </div>
+      <div class="bits" id="binbits"></div>
+    </div>
+
+    <div class="row">
+      <div class="rowhead">
+        <span class="rowname"><span class="dot gray"></span>Gray code</span>
+        <span class="flipbadge" id="graybadge">+<b>0</b> bits this step</span>
+      </div>
+      <div class="bits" id="graybits"></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="ctl primary" id="play">▶ Play</button>
+    <button class="ctl" id="step">Step +1</button>
+    <button class="ctl" id="reset">Reset</button>
+    <span class="spacer"></span>
+    <label class="field">bits
+      <select id="width">
+        <option value="3">3</option>
+        <option value="4" selected>4</option>
+        <option value="5">5</option>
+        <option value="6">6</option>
+      </select>
+    </label>
+    <label class="field">speed
+      <select id="speed">
+        <option value="1100">slow</option>
+        <option value="650" selected>medium</option>
+        <option value="300">fast</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="tally">
+    <div class="tcard bin">
+      <h3><span class="dot bin"></span>Binary — total flips</h3>
+      <div class="num" id="bintotal">0</div>
+      <div class="sub" id="binsub">across 0 steps</div>
+      <div class="bar"><span id="binbar" style="width:0%"></span></div>
+    </div>
+    <div class="tcard gray">
+      <h3><span class="dot gray"></span>Gray — total flips</h3>
+      <div class="num" id="graytotal">0</div>
+      <div class="sub" id="graysub">1 per step, always</div>
+      <div class="bar"><span id="graybar" style="width:0%"></span></div>
+    </div>
+  </div>
+
+  <div class="explain">
+    <h2>Why only one bit moves</h2>
+    <p>The Gray code for a number is the number XOR-ed with itself shifted right by one — the exact line from your C snippet:</p>
+    <span class="formula">uint32_t gray_code(uint32_t n) {<br>&nbsp;&nbsp;return n ^ (n &gt;&gt; 1);&nbsp;&nbsp;<span class="cmt">// XOR with n shifted one place</span><br>}</span>
+    <p>Right now: <span class="live-xor" id="livexor"></span></p>
+    <p>Going from <code>n</code> to <code>n+1</code> in plain binary carries through a run of 1s — <code>0111 → 1000</code> flips four bits at once. The XOR with <code>n&gt;&gt;1</code> cancels all of that carry propagation, so consecutive Gray values are always a single bit apart. Even the wrap from the top value back to <code>0</code> moves just one bit, which is why Gray code is called <em>cyclic</em>.</p>
+    <p>That single-bit guarantee is the feature: a rotary encoder or an asynchronous signal crossing between two values can never be caught mid-transition showing a wildly wrong number, because there is no moment when two bits are changing together.</p>
+  </div>
+
+  <p class="footnote" id="cyclenote"></p>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  var state = {
+    width: 4,
+    n: 0,
+    step: 0,
+    binTotal: 0,
+    grayTotal: 0,
+    prevBin: null,
+    prevGray: null,
+    playing: false,
+    speed: 650,
+    timer: null
+  };
+
+  function toBits(v, w) {
+    var a = [];
+    for (var i = w - 1; i >= 0; i--) a.push((v >> i) & 1);
+    return a;
+  }
+  function gray(n) { return n ^ (n >> 1); }
+
+  function buildRow(container, w) {
+    container.innerHTML = '';
+    for (var i = 0; i < w; i++) {
+      var d = document.createElement('div');
+      d.className = 'bit';
+      d.textContent = '0';
+      container.appendChild(d);
+    }
+  }
+
+  function renderBits(container, bits, onClass, changedIdx, flash) {
+    var cells = container.children;
+    for (var i = 0; i < bits.length; i++) {
+      var c = cells[i];
+      c.textContent = bits[i];
+      c.className = 'bit' + (bits[i] ? ' ' + onClass : '');
+      if (changedIdx && changedIdx.indexOf(i) !== -1) {
+        c.classList.add('changed');
+        if (flash && !reduce) {
+          c.classList.remove('flash');
+          void c.offsetWidth; // restart animation
+          c.classList.add('flash');
+        }
+      }
+    }
+  }
+
+  function diffCount(a, b) {
+    if (!a || !b) return { count: 0, idx: [] };
+    var idx = [];
+    for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) idx.push(i);
+    return { count: idx.length, idx: idx };
+  }
+
+  function maxFlipsFull(w) {
+    // binary flips over a full 0..2^w-1..wrap cycle = sum of changes
+    var tot = 0, prev = toBits(0, w);
+    for (var k = 1; k <= (1 << w); k++) {
+      var cur = toBits(k % (1 << w), w);
+      tot += diffCount(prev, cur).count;
+      prev = cur;
+    }
+    return tot; // 2^(w+1) - 2
+  }
+
+  function fmtBinStr(v, w) { return toBits(v, w).join(''); }
+
+  function updateLiveXor() {
+    var w = state.width, n = state.n;
+    var sh = n >> 1;
+    $('livexor').innerHTML =
+      '<b>' + fmtBinStr(n, w) + '</b> <span class="op">^</span> ' +
+      fmtBinStr(sh, w) + ' <span class="op">=</span> <b>' + fmtBinStr(gray(n), w) + '</b> ' +
+      '<span style="color:var(--ink-soft)">(dec ' + n + ' → ' + gray(n) + ')</span>';
+  }
+
+  function paint(flash, changeBin, changeGray) {
+    var w = state.width;
+    var binBits = toBits(state.n, w);
+    var grayBits = toBits(gray(state.n), w);
+    renderBits($('binbits'), binBits, 'on-bin', changeBin ? changeBin.idx : [], flash);
+    renderBits($('graybits'), grayBits, 'on-gray', changeGray ? changeGray.idx : [], flash);
+
+    $('dec').textContent = state.n;
+    $('stepn').textContent = state.step;
+
+    var bb = $('binbadge'), gb = $('graybadge');
+    var bc = changeBin ? changeBin.count : 0;
+    var gc = changeGray ? changeGray.count : 0;
+    bb.innerHTML = '+<b>' + bc + '</b> bit' + (bc === 1 ? '' : 's') + ' this step';
+    gb.innerHTML = '+<b>' + gc + '</b> bit' + (gc === 1 ? '' : 's') + ' this step';
+    bb.className = 'flipbadge' + (bc > 1 ? ' hot-bin' : '');
+    gb.className = 'flipbadge' + (gc >= 1 ? ' hot-gray' : '');
+
+    $('bintotal').textContent = state.binTotal;
+    $('graytotal').textContent = state.grayTotal;
+    $('binsub').textContent = 'across ' + state.step + ' step' + (state.step === 1 ? '' : 's');
+    $('graysub').textContent = state.step > 0 ? '1 per step, always' : '1 per step, always';
+
+    var cap = maxFlipsFull(w);
+    $('binbar').style.width = Math.min(100, (state.binTotal / cap) * 100) + '%';
+    $('graybar').style.width = Math.min(100, (state.grayTotal / cap) * 100) + '%';
+
+    updateLiveXor();
+  }
+
+  function advance() {
+    var w = state.width, mod = 1 << w;
+    var prevN = state.n;
+    var nextN = (state.n + 1) % mod;
+
+    var cBin = diffCount(toBits(prevN, w), toBits(nextN, w));
+    var cGray = diffCount(toBits(gray(prevN), w), toBits(gray(nextN), w));
+
+    state.n = nextN;
+    state.step += 1;
+    state.binTotal += cBin.count;
+    state.grayTotal += cGray.count;
+
+    paint(true, cBin, cGray);
+    updateCycleNote();
+  }
+
+  function updateCycleNote() {
+    var w = state.width, full = 1 << w;
+    var binFull = maxFlipsFull(w);
+    $('cyclenote').textContent =
+      'Full cycle of ' + full + ' values → binary flips ' + binFull +
+      ' bits total, Gray code flips exactly ' + full + ' (one per step). ' +
+      'Average per increment: ' + (binFull / full).toFixed(2) + ' vs 1.00.';
+  }
+
+  function reset(keepWidth) {
+    stop();
+    state.n = 0;
+    state.step = 0;
+    state.binTotal = 0;
+    state.grayTotal = 0;
+    buildRow($('binbits'), state.width);
+    buildRow($('graybits'), state.width);
+    $('range').textContent = '0–' + ((1 << state.width) - 1);
+    paint(false, { count: 0, idx: [] }, { count: 0, idx: [] });
+    updateCycleNote();
+  }
+
+  function stop() {
+    state.playing = false;
+    if (state.timer) { clearInterval(state.timer); state.timer = null; }
+    $('play').innerHTML = '▶ Play';
+    $('play').classList.add('primary');
+  }
+  function start() {
+    if (state.playing) return;
+    state.playing = true;
+    $('play').innerHTML = '❚❚ Pause';
+    state.timer = setInterval(advance, state.speed);
+  }
+
+  $('play').addEventListener('click', function () {
+    if (state.playing) stop(); else start();
+  });
+  $('step').addEventListener('click', function () { stop(); advance(); });
+  $('reset').addEventListener('click', function () { reset(); });
+  $('width').addEventListener('change', function () {
+    state.width = parseInt(this.value, 10);
+    reset();
+  });
+  $('speed').addEventListener('change', function () {
+    state.speed = parseInt(this.value, 10);
+    if (state.playing) { stop(); start(); }
+  });
+
+  reset();
+})();
+</script>
