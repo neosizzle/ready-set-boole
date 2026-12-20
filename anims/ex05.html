@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NNF Algorithm Visualizer</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel2: #172033;
+    --border: #334155;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --blue: #38bdf8;
+    --blue-bg: #0c4a6e;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #fb7185;
+    --mono: "JetBrains Mono", Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 24px 16px 48px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.45;
+  }
+
+  .wrap {
+    max-width: 1080px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  header { padding: 2px 0 4px; }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(22px, 3vw, 30px);
+  }
+
+  header p {
+    margin: 6px 0 0;
+    color: var(--muted);
+    font-size: 14px;
+    max-width: 760px;
+  }
+
+  code { font-family: var(--mono); }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+  }
+
+  .label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .09em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+
+  /* Controls */
+  .controls { display: flex; flex-direction: column; gap: 10px; }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  input[type="text"] {
+    flex: 1 1 220px;
+    min-width: 160px;
+    padding: 9px 11px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #0b1222;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 16px;
+    outline: none;
+  }
+
+  input[type="text"]:focus { border-color: var(--blue); }
+
+  button {
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #273449;
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  button:hover:not(:disabled) { background: #33445f; }
+  button:disabled { opacity: .4; cursor: default; }
+  button.primary { border-color: var(--blue); color: #bae6fd; }
+
+  .presets { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+  .presets span {
+    color: var(--muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+  }
+
+  .preset-btn {
+    padding: 5px 9px;
+    font-size: 12px;
+    font-family: var(--mono);
+    background: transparent;
+  }
+
+  .counter {
+    margin-left: auto;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+
+  .error {
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(251,113,133,.5);
+    background: rgba(251,113,133,.12);
+    color: #fecdd3;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+
+  .hidden { display: none; }
+
+  /* Tokens */
+  .tokens { display: flex; gap: 7px; flex-wrap: wrap; min-height: 46px; }
+
+  .tok {
+    min-width: 44px;
+    padding: 5px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #111b2e;
+    text-align: center;
+    opacity: .35;
+  }
+
+  .tok .ch {
+    display: block;
+    font-family: var(--mono);
+    font-size: 19px;
+    font-weight: 700;
+    line-height: 1.15;
+  }
+
+  .tok .role {
+    display: block;
+    font-size: 9px;
+    color: var(--muted);
+    letter-spacing: .05em;
+    text-transform: uppercase;
+  }
+
+  .tok.past { opacity: .65; }
+
+  .tok.current {
+    opacity: 1;
+    border-color: var(--blue);
+    background: var(--blue-bg);
+  }
+
+  .tok.current.error { border-color: var(--red); background: rgba(251,113,133,.15); }
+
+  /* Main grid */
+  .grid {
+    display: grid;
+    grid-template-columns: minmax(260px, .85fr) minmax(320px, 1.35fr);
+    gap: 12px;
+  }
+
+  .fixed { min-height: 340px; }
+
+  .stack {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .stack-empty {
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 28px 10px;
+    text-align: center;
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+  }
+
+  .stack-item {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 9px;
+    background: var(--panel2);
+  }
+
+  .stack-item.top { border-color: var(--blue); }
+
+  .stack-meta {
+    display: flex;
+    justify-content: space-between;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 10px;
+    margin-bottom: 3px;
+  }
+
+  .stack-meta .top-label { color: var(--blue); }
+
+  .stack-postfix {
+    font-family: var(--mono);
+    font-size: 18px;
+    font-weight: 700;
+    word-break: break-all;
+  }
+
+  .stack-infix {
+    margin-top: 3px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 11px;
+    word-break: break-word;
+  }
+
+  .stack-summary {
+    margin-top: 10px;
+    padding-top: 9px;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 11px;
+    word-break: break-word;
+  }
+
+  /* Operation */
+  .op-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 9px;
+  }
+
+  .op-token {
+    width: 38px;
+    height: 38px;
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    background: var(--blue-bg);
+    border: 1px solid var(--blue);
+    color: #bae6fd;
+    font-family: var(--mono);
+    font-size: 21px;
+    font-weight: 700;
+  }
+
+  .op-title {
+    margin: 0;
+    font-size: 17px;
+  }
+
+  .badges { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 8px; }
+
+  .badge {
+    padding: 3px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 10px;
+  }
+
+  .badge.rule { border-color: #7c3aed; color: #c4b5fd; background: rgba(124,58,237,.12); }
+
+  .op-detail {
+    margin: 0 0 10px;
+    color: #cbd5e1;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+
+  .transform {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 8px;
+    align-items: center;
+    padding: 9px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel2);
+    margin-bottom: 9px;
+  }
+
+  .transform .col { min-width: 0; }
+
+  .transform .tag {
+    display: block;
+    font-size: 9px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    margin-bottom: 3px;
+  }
+
+  .transform code {
+    font-size: 16px;
+    word-break: break-all;
+  }
+
+  .transform .arrow { color: var(--blue); font-size: 18px; }
+
+  .logic {
+    padding: 8px 10px;
+    border: 1px solid rgba(52,211,153,.35);
+    border-radius: 8px;
+    background: rgba(52,211,153,.08);
+    color: #d1fae5;
+    font-size: 12px;
+  }
+
+  .logic code { word-break: break-word; }
+
+  /* Rules */
+  .rules {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  .rule {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 8px;
+    background: var(--panel2);
+    opacity: .55;
+  }
+
+  .rule.active { opacity: 1; border-color: #7c3aed; background: rgba(124,58,237,.12); }
+  .rule.root { border-color: var(--amber); background: rgba(251,191,36,.1); }
+
+  .rule-code {
+    font-family: var(--mono);
+    font-size: 9px;
+    color: #c4b5fd;
+  }
+
+  .rule.root .rule-code { color: var(--amber); }
+
+  .rule-expr {
+    margin-top: 2px;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    word-break: break-word;
+  }
+
+  .rule-desc { margin-top: 2px; color: var(--muted); font-size: 10px; }
+
+  /* Trace */
+  .trace { display: flex; flex-direction: column; gap: 4px; }
+
+  .trace-item {
+    display: grid;
+    grid-template-columns: 30px 26px minmax(0, 1fr) minmax(0, 1.1fr);
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+    padding: 6px 8px;
+    background: var(--panel2);
+    border: 1px solid transparent;
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  .trace-item.active { border-color: var(--blue); background: var(--blue-bg); }
+  .trace-item.is-error { border-color: var(--red); }
+
+  .trace-num { color: var(--muted); font-family: var(--mono); font-size: 10px; }
+  .trace-token { color: var(--blue); font-family: var(--mono); font-weight: 700; text-align: center; }
+  .trace-text, .trace-stack { overflow: hidden; text-overflow: ellipsis; }
+  .trace-stack { color: var(--muted); font-family: var(--mono); font-size: 10.5px; }
+
+  @media (max-width: 760px) {
+    .grid { grid-template-columns: 1fr; }
+    .rules { grid-template-columns: 1fr 1fr; }
+    .trace-item { grid-template-columns: 28px 24px minmax(0, 1fr); }
+    .trace-stack { display: none; }
+    .counter { margin-left: 0; width: 100%; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>NNF Algorithm Visualizer</h1>
+    <p>
+      Step through the postfix rewriter: operands are pushed, operators combine stack entries,
+      and <code>!</code> is pushed inward with De Morgan's laws until only atoms are negated.
+    </p>
+  </header>
+
+  <section class="panel controls">
+    <div class="row">
+      <input id="formula" type="text" value="AB>C&!" spellcheck="false" autocomplete="off" />
+      <button id="loadBtn" class="primary" type="button">Load</button>
+    </div>
+    <div id="presets" class="presets"><span>Examples</span></div>
+    <div class="row">
+      <button id="resetBtn" type="button">Reset</button>
+      <button id="prevBtn" type="button">◀ Prev</button>
+      <button id="playBtn" type="button">▶ Play</button>
+      <button id="nextBtn" type="button">Next ▶</button>
+      <span id="counter" class="counter">Step 1 / 1</span>
+    </div>
+    <div id="error" class="error hidden"></div>
+  </section>
+
+  <section class="panel">
+    <div class="label">Input tokens</div>
+    <div id="tokens" class="tokens"></div>
+  </section>
+
+  <div class="grid">
+    <section class="panel fixed">
+      <div class="label">Stack (top first)</div>
+      <div id="stack" class="stack"></div>
+      <div id="stackSummary" class="stack-summary"></div>
+    </section>
+
+    <section class="panel fixed">
+      <div class="label">Current step</div>
+      <div id="op"></div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="label">Rewrite rules</div>
+    <div id="rules" class="rules"></div>
+  </section>
+
+  <section class="panel">
+    <div class="label">Steps</div>
+    <div id="trace" class="trace"></div>
+  </section>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------- AST + postfix helpers ---------- */
+
+  function lit(name, neg) {
+    return { type: 'lit', name: name, neg: !!neg };
+  }
+
+  function parseExpr(expr) {
+    var st = [];
+    for (var i = 0; i < expr.length; i++) {
+      var c = expr[i];
+      if (c === ' ' || c === '\t' || c === '\n' || c === '\r') continue;
+
+      if (c === '!') {
+        var x = st.pop();
+        if (!x || x.type !== 'lit') throw new Error('Invalid NNF: ' + expr);
+        st.push(lit(x.name, !x.neg));
+      } else if (c === '&' || c === '|') {
+        var r = st.pop(), l = st.pop();
+        if (!l || !r) throw new Error('Invalid NNF: ' + expr);
+        st.push({ type: c === '&' ? 'and' : 'or', left: l, right: r });
+      } else if (c === '>' || c === '=' || c === '^') {
+        throw new Error('Not an NNF operator: ' + c);
+      } else {
+        st.push(lit(c, false));
+      }
+    }
+    if (st.length !== 1) throw new Error('Invalid NNF: ' + expr);
+    return st[0];
+  }
+
+  function serializeNode(n) {
+    if (n.type === 'lit') return n.name + (n.neg ? '!' : '');
+    if (n.type === 'not') return serializeNode(n.child) + '!';
+    return serializeNode(n.left) + serializeNode(n.right) + (n.type === 'and' ? '&' : '|');
+  }
+
+  function toInfix(n) {
+    if (n.type === 'lit') return (n.neg ? '¬' : '') + n.name;
+    if (n.type === 'not') return '¬' + toInfix(n.child);
+    return '(' + toInfix(n.left) + (n.type === 'and' ? ' ∧ ' : ' ∨ ') + toInfix(n.right) + ')';
+  }
+
+  function postfixToInfix(expr) {
+    try { return toInfix(parseExpr(expr)); } catch (e) { return ''; }
+  }
+
+  /* Wrap a node in a raw, not-yet-distributed NOT. */
+  function wrapNot(n) {
+    if (n.type === 'lit' && !n.neg) return lit(n.name, true);
+    return { type: 'not', child: n };
+  }
+
+  /* First rewrite when a ! token is processed. */
+  function firstLayerNot(node) {
+    if (node.type === 'lit') {
+      if (!node.neg) {
+        return { node: lit(node.name, true), rule: 'R_ATOM', detail: 'Negating an atom appends !.' };
+      }
+      return { node: lit(node.name, false), rule: 'R_NOTNOT', detail: 'Double negation cancels.' };
+    }
+    if (node.type === 'and') {
+      return {
+        node: { type: 'or', left: wrapNot(node.left), right: wrapNot(node.right) },
+        rule: 'R_ANDNOT',
+        detail: 'De Morgan on AND: push ! to both operands and change & to |.'
+      };
+    }
+    if (node.type === 'or') {
+      return {
+        node: { type: 'and', left: wrapNot(node.left), right: wrapNot(node.right) },
+        rule: 'R_ORNOT',
+        detail: 'De Morgan on OR: push ! to both operands and change | to &.'
+      };
+    }
+    throw new Error('Cannot negate node type ' + node.type);
+  }
+
+  /* Rewrite the leftmost remaining unwrapped NOT, one local step at a time. */
+  function rewriteFirstNot(node, info) {
+    if (info.done) return node;
+
+    if (node.type === 'not') {
+      var child = node.child;
+      if (child.type === 'lit' && child.neg) {
+        info.done = true;
+        info.rule = 'R_NOTNOT';
+        info.detail = 'Recursive double negation cancels: ' + serializeNode(child) + '! → ' + child.name + '.';
+        return lit(child.name, false);
+      }
+      if (child.type === 'and') {
+        info.done = true;
+        info.rule = 'R_ANDNOT';
+        info.detail = 'Recursive De Morgan on AND: push ! to both operands and switch to |.';
+        return { type: 'or', left: wrapNot(child.left), right: wrapNot(child.right) };
+      }
+      if (child.type === 'or') {
+        info.done = true;
+        info.rule = 'R_ORNOT';
+        info.detail = 'Recursive De Morgan on OR: push ! to both operands and switch to &.';
+        return { type: 'and', left: wrapNot(child.left), right: wrapNot(child.right) };
+      }
+      return node;
+    }
+
+    if (node.type === 'and' || node.type === 'or') {
+      var left = rewriteFirstNot(node.left, info);
+      var right = info.done ? node.right : rewriteFirstNot(node.right, info);
+      if (left !== node.left || right !== node.right) {
+        return { type: node.type, left: left, right: right };
+      }
+    }
+
+    return node;
+  }
+
+  function normalizeOnce(node) {
+    var info = { done: false, rule: null, detail: '' };
+    var out = rewriteFirstNot(node, info);
+    return { node: out, changed: info.done, rule: info.rule, detail: info.detail };
+  }
+
+  /* Emit the token step followed by each recursive rewrite step. */
+  function emitTokenAndRecursive(localSteps, tokenStep, rawNode, baseStack, tokenIndex, tokenChar) {
+    localSteps.push(tokenStep);
+
+    var cur = rawNode;
+    var guard = 0;
+
+    while (true) {
+      var beforeStr = serializeNode(cur);
+      var res = normalizeOnce(cur);
+      if (!res.changed) break;
+
+      var afterStr = serializeNode(res.node);
+      var ruleName = res.rule === 'R_NOTNOT' ? 'double negation'
+                   : res.rule === 'R_ANDNOT' ? 'De Morgan on AND'
+                   : 'De Morgan on OR';
+
+      localSteps.push({
+        kind: 'recursive',
+        index: tokenIndex,
+        token: tokenChar,
+        before: baseStack.concat([beforeStr]),
+        stack: baseStack.concat([afterStr]),
+        title: 'Recursive rewrite: ' + ruleName,
+        detail: res.detail,
+        rules: [res.rule],
+        ruleRoot: null,
+        beforeText: beforeStr,
+        afterText: afterStr,
+        logic: toInfix(cur) + '  ≡  ' + toInfix(res.node)
+      });
+
+      cur = res.node;
+      if (++guard > 1000) throw new Error('Recursive rewrite did not converge.');
+    }
+
+    return { node: cur, str: serializeNode(cur) };
+  }
+
+  /* ---------- Step generator ---------- */
+
+  function buildSteps(raw) {
+    var tokens = raw.replace(/\s+/g, '').split('');
+    var stack = [];
+    var steps = [];
+
+    steps.push({
+      kind: 'init', index: -1, token: null, before: [], stack: [],
+      title: 'Initialize stack',
+      detail: 'Read the postfix formula from left to right. Each stack entry is an NNF expression.',
+      rules: [], ruleRoot: null, beforeText: '', afterText: '', logic: ''
+    });
+
+    var fatal = false;
+
+    for (var i = 0; i < tokens.length; i++) {
+      var token = tokens[i];
+      var before = stack.slice();
+      var localSteps = [];
+
+      try {
+        if (token === '!') {
+          if (stack.length < 1) throw new Error('Stack underflow: ! needs one operand.');
+
+          var x = stack.pop();
+          var xNode = parseExpr(x);
+          var base1 = stack.slice();
+          var first = firstLayerNot(xNode);
+          var firstStr = serializeNode(first.node);
+
+          var tokenStep = {
+            kind: 'token', index: i, token: token, before: before,
+            stack: base1.concat([firstStr]),
+            title: 'Negate ' + x,
+            detail: first.detail,
+            rules: [first.rule], ruleRoot: first.rule,
+            beforeText: x + ' !', afterText: firstStr,
+            logic: '¬' + toInfix(xNode) + '  ≡  ' + toInfix(first.node)
+          };
+
+          var done1 = emitTokenAndRecursive(localSteps, tokenStep, first.node, base1, i, token);
+          stack = base1.concat([done1.str]);
+        } else if (token === '>') {
+          if (stack.length < 2) throw new Error('Stack underflow: > needs two operands.');
+
+          var b1 = stack.pop(), a1 = stack.pop();
+          var base2 = stack.slice();
+          var aNode1 = parseExpr(a1), bNode1 = parseExpr(b1);
+          var raw1 = { type: 'or', left: wrapNot(aNode1), right: bNode1 };
+          var firstStr1 = serializeNode(raw1);
+
+          var tokenStep1 = {
+            kind: 'token', index: i, token: token, before: before,
+            stack: base2.concat([firstStr1]),
+            title: 'Implication: ' + a1 + ' > ' + b1,
+            detail: 'A > B becomes ¬A ∨ B. The NOT on A is normalized by recursive rewrites.',
+            rules: ['R_IMPL'], ruleRoot: 'R_IMPL',
+            beforeText: a1 + ' ' + b1 + ' >', afterText: firstStr1,
+            logic: '(' + toInfix(aNode1) + ' → ' + toInfix(bNode1) + ')  ≡  ' + toInfix(raw1)
+          };
+
+          var done2 = emitTokenAndRecursive(localSteps, tokenStep1, raw1, base2, i, token);
+          stack = base2.concat([done2.str]);
+        } else if (token === '=') {
+          if (stack.length < 2) throw new Error('Stack underflow: = needs two operands.');
+
+          var b2 = stack.pop(), a2 = stack.pop();
+          var base3 = stack.slice();
+          var aNode2 = parseExpr(a2), bNode2 = parseExpr(b2);
+          var raw2 = {
+            type: 'and',
+            left: { type: 'or', left: wrapNot(aNode2), right: bNode2 },
+            right: { type: 'or', left: wrapNot(bNode2), right: aNode2 }
+          };
+          var firstStr2 = serializeNode(raw2);
+
+          var tokenStep2 = {
+            kind: 'token', index: i, token: token, before: before,
+            stack: base3.concat([firstStr2]),
+            title: 'Equivalence: ' + a2 + ' = ' + b2,
+            detail: 'A = B becomes (¬A ∨ B) ∧ (¬B ∨ A). Both NOTs are normalized by recursive rewrites.',
+            rules: ['R_EQ'], ruleRoot: 'R_EQ',
+            beforeText: a2 + ' ' + b2 + ' =', afterText: firstStr2,
+            logic: '(' + toInfix(aNode2) + ' ↔ ' + toInfix(bNode2) + ')  ≡  ' + toInfix(raw2)
+          };
+
+          var done3 = emitTokenAndRecursive(localSteps, tokenStep2, raw2, base3, i, token);
+          stack = base3.concat([done3.str]);
+        } else if (token === '&' || token === '|') {
+          if (stack.length < 2) throw new Error('Stack underflow: ' + token + ' needs two operands.');
+
+          var b3 = stack.pop(), a3 = stack.pop();
+          var res3 = a3 + b3 + token;
+          stack.push(res3);
+
+          localSteps.push({
+            kind: 'token', index: i, token: token, before: before, stack: stack.slice(),
+            title: 'Combine with ' + (token === '&' ? 'AND' : 'OR'),
+            detail: 'Pop two entries and join them with "' + token + '". Both are already NNF.',
+            rules: [], ruleRoot: null,
+            beforeText: a3 + ' ' + b3 + ' ' + token, afterText: res3,
+            logic: postfixToInfix(res3)
+          });
+        } else if (token === '^') {
+          throw new Error('XOR (^) is not supported by this rewriter.');
+        } else {
+          stack.push(token);
+          localSteps.push({
+            kind: 'token', index: i, token: token, before: before, stack: stack.slice(),
+            title: 'Push operand ' + token,
+            detail: 'An atom is already in NNF.',
+            rules: [], ruleRoot: null,
+            beforeText: '', afterText: token, logic: token
+          });
+        }
+      } catch (err) {
+        steps.push({
+          kind: 'error', index: i, token: token, before: before, stack: stack.slice(),
+          title: 'Invalid expression', detail: err.message,
+          rules: [], ruleRoot: null, beforeText: '', afterText: '', logic: ''
+        });
+        fatal = true;
+        break;
+      }
+
+      for (var k = 0; k < localSteps.length; k++) steps.push(localSteps[k]);
+    }
+
+    if (!fatal) {
+      if (stack.length === 1) {
+        steps.push({
+          kind: 'done', index: tokens.length - 1, token: null,
+          before: stack.slice(), stack: stack.slice(),
+          title: 'Result: ' + stack[0],
+          detail: 'The final NNF in postfix notation is ' + stack[0] + '.',
+          rules: [], ruleRoot: null,
+          beforeText: '', afterText: stack[0], logic: postfixToInfix(stack[0])
+        });
+      } else {
+        steps.push({
+          kind: 'error', index: Math.max(0, tokens.length - 1), token: null,
+          before: stack.slice(), stack: stack.slice(),
+          title: 'Invalid expression',
+          detail: 'Expected one value on the stack, found ' + stack.length + '.',
+          rules: [], ruleRoot: null, beforeText: '', afterText: '', logic: ''
+        });
+      }
+    }
+
+    return {
+      tokens: tokens,
+      steps: steps,
+      result: (!fatal && stack.length === 1) ? stack[0] : null
+    };
+  }
+
+  /* ---------- UI ---------- */
+
+  var RULES = [
+    { id: 'R_ATOM',   expr: 'A! → A!',                 desc: 'Negation stays on an atom.' },
+    { id: 'R_NOTNOT', expr: 'A!! → A',                 desc: 'Double negation cancels.' },
+    { id: 'R_ANDNOT', expr: 'A B & ! → A! B! |',       desc: '¬(A ∧ B) ≡ ¬A ∨ ¬B' },
+    { id: 'R_ORNOT',  expr: 'A B | ! → A! B! &',       desc: '¬(A ∨ B) ≡ ¬A ∧ ¬B' },
+    { id: 'R_IMPL',   expr: 'A B > → A! B |',          desc: 'A → B ≡ ¬A ∨ B' },
+    { id: 'R_EQ',     expr: 'A B = → A! B | B! A | &', desc: 'A ↔ B ≡ (¬A ∨ B) ∧ (¬B ∨ A)' }
+  ];
+
+  var PRESETS = [
+    { label: 'AB>C&!', formula: 'AB>C&!' },
+    { label: 'AB&C|!', formula: 'AB&C|!' },
+    { label: 'AB=!', formula: 'AB=!' },
+    { label: 'A!B&!', formula: 'A!B&!' },
+    { label: 'AB&!!', formula: 'AB&!!' },
+    { label: 'AB&CD&&!', formula: 'AB&CD&&!' }
+  ];
+
+  function esc(v) {
+    return String(v).replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+
+  function roleOf(t) {
+    if (t === '!') return 'NOT';
+    if (t === '&') return 'AND';
+    if (t === '|') return 'OR';
+    if (t === '>') return 'IMPL';
+    if (t === '=') return 'EQ';
+    if (t === '^') return 'XOR';
+    return 'ATOM';
+  }
+
+  function stackText(s) {
+    return s.length ? '[' + s.join(', ') + ']' : '[ ]';
+  }
+
+  function init() {
+    var input = document.getElementById('formula');
+    var loadBtn = document.getElementById('loadBtn');
+    var resetBtn = document.getElementById('resetBtn');
+    var prevBtn = document.getElementById('prevBtn');
+    var playBtn = document.getElementById('playBtn');
+    var nextBtn = document.getElementById('nextBtn');
+    var counter = document.getElementById('counter');
+    var errorEl = document.getElementById('error');
+    var tokensEl = document.getElementById('tokens');
+    var stackEl = document.getElementById('stack');
+    var stackSummaryEl = document.getElementById('stackSummary');
+    var opEl = document.getElementById('op');
+    var rulesEl = document.getElementById('rules');
+    var traceEl = document.getElementById('trace');
+    var presetsEl = document.getElementById('presets');
+
+    var data = null;
+    var index = 0;
+    var timer = null;
+
+    PRESETS.forEach(function (p) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'preset-btn';
+      b.textContent = p.label;
+      b.addEventListener('click', function () {
+        input.value = p.formula;
+        load(p.formula);
+      });
+      presetsEl.appendChild(b);
+    });
+
+    function renderTokens(step) {
+      var cur = -1;
+      if (step.kind === 'token' || step.kind === 'recursive' || step.kind === 'error') cur = step.index;
+      if (step.kind === 'done') cur = data.tokens.length;
+
+      tokensEl.innerHTML = data.tokens.map(function (t, i) {
+        var cls = 'tok';
+        if (step.kind === 'done' || i < cur) cls += ' past';
+        if (i === cur && step.kind !== 'done') {
+          cls += ' current';
+          if (step.kind === 'error') cls += ' error';
+        }
+        return '<div class="' + cls + '">' +
+          '<span class="ch">' + esc(t) + '</span>' +
+          '<span class="role">' + roleOf(t) + '</span>' +
+          '</div>';
+      }).join('');
+    }
+
+    function renderStack(step) {
+      var s = step.stack || [];
+      if (!s.length) {
+        stackEl.innerHTML = '<div class="stack-empty">empty</div>';
+      } else {
+        var html = [];
+        for (var i = s.length - 1; i >= 0; i--) {
+          var expr = s[i];
+          var top = i === s.length - 1;
+          var infix = postfixToInfix(expr);
+          html.push(
+            '<div class="stack-item' + (top ? ' top' : '') + '">' +
+              '<div class="stack-meta"><span>stack[' + i + ']</span>' +
+              (top ? '<span class="top-label">TOP</span>' : '') + '</div>' +
+              '<div class="stack-postfix">' + esc(expr) + '</div>' +
+              (infix ? '<div class="stack-infix">' + esc(infix) + '</div>' : '') +
+            '</div>'
+          );
+        }
+        stackEl.innerHTML = html.join('');
+      }
+      stackSummaryEl.innerHTML = 'Before <code>' + esc(stackText(step.before || [])) +
+        '</code> &nbsp;→&nbsp; After <code>' + esc(stackText(s)) + '</code>';
+    }
+
+    function renderOperation(step) {
+      var badges = '';
+      if (step.kind === 'recursive') {
+        badges += '<span class="badge">recursive</span>';
+      }
+      if (step.rules && step.rules.length) {
+        badges += step.rules.map(function (r) {
+          return '<span class="badge rule">' + esc(r) + '</span>';
+        }).join('');
+      } else if (step.kind !== 'recursive') {
+        badges += '<span class="badge">' + esc(step.kind) + '</span>';
+      }
+
+      var tok = (step.token === null || step.token === undefined)
+        ? (step.kind === 'done' ? '✓' : '•')
+        : step.token;
+
+      var transform = '';
+      if (step.beforeText || step.afterText) {
+        transform =
+          '<div class="transform">' +
+            '<div class="col"><span class="tag">Before</span><code>' + esc(step.beforeText || '—') + '</code></div>' +
+            '<div class="arrow">→</div>' +
+            '<div class="col"><span class="tag">After</span><code>' + esc(step.afterText || '—') + '</code></div>' +
+          '</div>';
+      }
+
+      var logic = step.logic
+        ? '<div class="logic"><code>' + esc(step.logic) + '</code></div>'
+        : '';
+
+      opEl.innerHTML =
+        '<div class="op-head">' +
+          '<span class="op-token">' + esc(tok) + '</span>' +
+          '<h2 class="op-title">' + esc(step.title) + '</h2>' +
+        '</div>' +
+        '<div class="badges">' + badges + '</div>' +
+        '<p class="op-detail">' + esc(step.detail) + '</p>' +
+        transform + logic;
+    }
+
+    function renderRules(step) {
+      var active = {};
+      (step.rules || []).forEach(function (r) { active[r] = true; });
+
+      rulesEl.innerHTML = RULES.map(function (r) {
+        var cls = 'rule';
+        if (active[r.id]) cls += ' active';
+        if (step.ruleRoot === r.id) cls += ' root';
+        return '<div class="' + cls + '">' +
+          '<div class="rule-code">' + r.id + '</div>' +
+          '<div class="rule-expr">' + esc(r.expr) + '</div>' +
+          '<div class="rule-desc">' + esc(r.desc) + '</div>' +
+          '</div>';
+      }).join('');
+    }
+
+    function renderTrace() {
+      traceEl.innerHTML = data.steps.map(function (s, i) {
+        var cls = 'trace-item';
+        if (i === index) cls += ' active';
+        if (s.kind === 'error') cls += ' is-error';
+        var tok = (s.token === null || s.token === undefined) ? '•' : s.token;
+        return '<button type="button" class="' + cls + '" data-i="' + i + '">' +
+          '<span class="trace-num">' + String(i).padStart(2, '0') + '</span>' +
+          '<span class="trace-token">' + esc(tok) + '</span>' +
+          '<span class="trace-text">' + esc(s.title) + '</span>' +
+          '<span class="trace-stack">' + esc(stackText(s.stack)) + '</span>' +
+          '</button>';
+      }).join('');
+    }
+
+    function render() {
+      if (!data) return;
+      index = Math.max(0, Math.min(index, data.steps.length - 1));
+      var step = data.steps[index];
+
+      renderTokens(step);
+      renderStack(step);
+      renderOperation(step);
+      renderRules(step);
+      renderTrace();
+
+      counter.textContent = 'Step ' + (index + 1) + ' / ' + data.steps.length;
+      prevBtn.disabled = index === 0;
+      nextBtn.disabled = index === data.steps.length - 1;
+
+      var err = data.steps.find(function (s) { return s.kind === 'error'; });
+      if (err) {
+        errorEl.textContent = err.detail;
+        errorEl.classList.remove('hidden');
+      } else {
+        errorEl.textContent = '';
+        errorEl.classList.add('hidden');
+      }
+    }
+
+    function stopPlay() {
+      if (timer !== null) clearInterval(timer);
+      timer = null;
+      playBtn.textContent = '▶ Play';
+    }
+
+    function startPlay() {
+      if (!data) return;
+      if (index >= data.steps.length - 1) index = 0;
+      playBtn.textContent = '⏸ Pause';
+      render();
+      timer = setInterval(function () {
+        if (index >= data.steps.length - 1) {
+          stopPlay();
+          return;
+        }
+        index++;
+        render();
+      }, 750);
+    }
+
+    function load(raw) {
+      stopPlay();
+      data = buildSteps(raw.trim());
+      index = 0;
+      render();
+    }
+
+    loadBtn.addEventListener('click', function () { load(input.value); });
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); load(input.value); }
+    });
+
+    resetBtn.addEventListener('click', function () {
+      stopPlay();
+      index = 0;
+      render();
+    });
+
+    prevBtn.addEventListener('click', function () {
+      stopPlay();
+      if (index > 0) { index--; render(); }
+    });
+
+    nextBtn.addEventListener('click', function () {
+      stopPlay();
+      if (data && index < data.steps.length - 1) { index++; render(); }
+    });
+
+    playBtn.addEventListener('click', function () {
+      if (timer !== null) { stopPlay(); render(); }
+      else startPlay();
+    });
+
+    traceEl.addEventListener('click', function (e) {
+      var btn = e.target.closest('.trace-item');
+      if (!btn) return;
+      stopPlay();
+      index = Number(btn.dataset.i);
+      render();
+    });
+
+    load(input.value);
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('DOMContentLoaded', init);
+  }
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { buildSteps: buildSteps };
+  }
+})();
+</script>
+</body>
+</html>

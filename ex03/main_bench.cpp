@@ -1,4 +1,5 @@
 
+// ./build/main_bench --benchmark_format=json > bench.json
 #include <benchmark/benchmark.h>
 #include "main.hpp"
 

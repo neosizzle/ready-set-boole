@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Boolean RPN Evaluator — Visualizer</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c2330; --line:#30363d;
+    --txt:#e6edf3; --muted:#8b949e; --accent:#58a6ff;
+    --true:#3fb950; --false:#f85149; --op:#d29922; --cur:#bc8cff;
+    --mono:"SF Mono",ui-monospace,"Cascadia Code","JetBrains Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:radial-gradient(1200px 600px at 70% -10%,#17202e,var(--bg));
+    color:var(--txt); font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    padding:24px; min-height:100vh;
+  }
+  h1{font-size:20px;margin:0 0 2px;font-weight:650;letter-spacing:.2px}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:18px}
+  .wrap{max-width:1180px;margin:0 auto}
+  .controls{
+    display:flex;flex-wrap:wrap;gap:10px;align-items:center;
+    background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:16px;
+  }
+  input[type=text]{
+    font-family:var(--mono);font-size:16px;letter-spacing:3px;background:var(--bg);color:var(--txt);
+    border:1px solid var(--line);border-radius:8px;padding:9px 12px;width:230px;outline:none;
+  }
+  input[type=text]:focus{border-color:var(--accent)}
+  button{
+    background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;
+    padding:8px 14px;font-size:14px;cursor:pointer;transition:.15s;font-weight:500;
+  }
+  button:hover:not(:disabled){border-color:var(--accent);background:#222b3a}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#06131f;font-weight:650}
+  button.primary:hover{background:#79b8ff}
+  .presets{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+  .presets button{padding:6px 10px;font-family:var(--mono);font-size:13px;letter-spacing:1px}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-bottom:14px}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .dot{width:11px;height:11px;border-radius:3px;display:inline-block}
+
+  .tokens{
+    display:flex;gap:6px;flex-wrap:wrap;font-family:var(--mono);font-size:22px;
+    background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px;min-height:30px;
+  }
+  .tok{
+    width:38px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:8px;
+    border:1px solid var(--line);background:var(--panel2);transition:.2s;position:relative;
+  }
+  .tok.done{opacity:.4}
+  .tok.cur{border-color:var(--cur);background:#2a1f3d;box-shadow:0 0 0 3px rgba(188,140,255,.2);transform:translateY(-3px)}
+  .tok.op{color:var(--op)}
+
+  .grid{display:grid;grid-template-columns:260px 1fr;gap:16px}
+  @media(max-width:760px){.grid{grid-template-columns:1fr}}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .panel h2{font-size:13px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin:0 0 12px;font-weight:600}
+
+  .stack{display:flex;flex-direction:column-reverse;gap:7px;min-height:300px;justify-content:flex-start}
+  .stack-base{border-top:2px solid var(--line);margin-top:4px;padding-top:6px;color:var(--muted);font-size:11px;text-align:center}
+  .cell{
+    font-family:var(--mono);font-size:20px;font-weight:600;height:44px;border-radius:8px;
+    display:flex;align-items:center;justify-content:center;border:1px solid;animation:pop .25s ease;
+  }
+  .cell.t{background:rgba(63,185,80,.14);border-color:var(--true);color:var(--true)}
+  .cell.f{background:rgba(248,81,73,.14);border-color:var(--false);color:var(--false)}
+  @keyframes pop{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}
+
+  svg{width:100%;height:360px;display:block}
+  .msg{
+    font-family:var(--mono);font-size:13px;min-height:20px;margin-top:4px;color:var(--muted);
+  }
+  .msg b{color:var(--txt)}
+  .result{font-size:15px;font-weight:650;margin-top:10px}
+  .result.t{color:var(--true)} .result.f{color:var(--false)} .result.err{color:var(--false)}
+  .stepinfo{color:var(--muted);font-size:12px;font-family:var(--mono)}
+  .speedrow{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+  input[type=range]{accent-color:var(--accent)}
+  .node-sym{font-family:var(--mono);font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Boolean RPN Evaluator</h1>
+  <div class="sub">Watch the stack and the expression tree grow as each token is processed &middot; operands <code>1</code>/<code>0</code>, operators <code>! &amp; | ^ &gt; =</code></div>
+
+  <div class="controls">
+    <input id="formula" type="text" value="1011&amp;|&gt;" spellcheck="false" autocomplete="off">
+    <button class="primary" id="run">Load</button>
+    <button id="back">◀ Step</button>
+    <button id="fwd">Step ▶</button>
+    <button id="play">▶ Play</button>
+    <button id="reset">↺ Reset</button>
+    <div class="speedrow"><span>speed</span><input id="speed" type="range" min="200" max="1600" value="750" step="50"></div>
+    <div class="presets">
+      <button data-f="10&gt;">10&gt;</button>
+      <button data-f="11^">11^</button>
+      <button data-f="1!0=">1!0=</button>
+      <button data-f="1011&amp;|&gt;">1011&amp;|&gt;</button>
+      <button data-f="10|11&amp;^">10|11&amp;^</button>
+    </div>
+  </div>
+
+  <div class="legend">
+    <span><i class="dot" style="background:var(--cur)"></i> current token</span>
+    <span><i class="dot" style="background:var(--true)"></i> true (1)</span>
+    <span><i class="dot" style="background:var(--false)"></i> false (0)</span>
+    <span><i class="dot" style="background:var(--op)"></i> operator node</span>
+  </div>
+
+  <div class="tokens" id="tokens"></div>
+
+  <div class="grid">
+    <div class="panel">
+      <h2>Stack</h2>
+      <div class="stack" id="stack"></div>
+      <div class="stack-base">▲ bottom of stack ▲</div>
+    </div>
+    <div class="panel">
+      <h2>Expression Tree (forest)</h2>
+      <svg id="tree" viewBox="0 0 800 360" preserveAspectRatio="xMidYMid meet"></svg>
+      <div class="msg" id="msg"></div>
+      <div class="result" id="result"></div>
+      <div class="stepinfo" id="stepinfo"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const OPS = {
+  '!':{sym:'¬', name:'NOT', arity:1},
+  '&':{sym:'∧', name:'AND', arity:2},
+  '|':{sym:'∨', name:'OR',  arity:2},
+  '^':{sym:'⊕', name:'XOR', arity:2},
+  '>':{sym:'→', name:'IMPL',arity:2},
+  '=':{sym:'↔', name:'EQ',  arity:2},
+};
+const SVG='http://www.w3.org/2000/svg';
+let steps=[], cur=0, playing=false, timer=null;
+
+// evaluate a single op given values of operands (below, top for binary)
+function applyOp(ch, a, b){ // a = below (ptr-2), b = top (ptr-1)
+  switch(ch){
+    case '!': return a?0:1;          // unary, a is the single operand
+    case '&': return a&b;
+    case '|': return a|b;
+    case '^': return a^b;
+    case '=': return a===b?1:0;
+    case '>': return (!a||b)?1:0;     // a implies b
+  }
+}
+
+let nodeSeq=0;
+function leaf(v){return {id:nodeSeq++, type:'leaf', ch:v?'1':'0', val:v, kids:[]};}
+
+// Build the list of steps by simulating the C++ evaluator.
+function buildSteps(input){
+  nodeSeq=0;
+  const stack=[];      // array of node objects (parallel to char stack)
+  const out=[];
+  const snap=(i, msg, errored=false)=>{
+    out.push({
+      i, msg, errored,
+      stack: stack.map(n=>({v:n.val})),
+      forest: stack.map(cloneTree),
+    });
+  };
+  snap(-1, 'Ready. Reading tokens left to right.');
+
+  for(let i=0;i<input.length;i++){
+    const c=input[i];
+    if(c==='1'||c==='0'){
+      stack.push(leaf(c==='1'?1:0));
+      snap(i, `Push operand <b>${c}</b> onto the stack.`);
+      continue;
+    }
+    const op=OPS[c];
+    if(!op){ snap(i, `<b>${c}</b> is not a valid token.`, true); return out; }
+
+    if(op.arity===2){
+      if(stack.length<2){ snap(i, `Operator <b>${op.name}</b> needs 2 operands — stack too small. <b>Invalid</b>.`, true); return out; }
+      const top=stack.pop();      // ptr-1
+      const below=stack.pop();    // ptr-2
+      const v=applyOp(c, below.val, top.val);
+      const node={id:nodeSeq++, type:'op', ch:c, sym:op.sym, name:op.name, val:v, kids:[below,top]};
+      stack.push(node);
+      const expr = (c==='>') ? `${below.val} ${op.sym} ${top.val}` : `${below.val} ${op.sym} ${top.val}`;
+      snap(i, `<b>${op.name}</b>: pop ${below.val} and ${top.val} → ${expr} = <b>${v}</b>.`);
+    } else { // NOT
+      if(stack.length<1){ snap(i, `Operator <b>NOT</b> needs 1 operand — stack empty. <b>Invalid</b>.`, true); return out; }
+      const top=stack.pop();
+      const v=applyOp(c, top.val, 0);
+      const node={id:nodeSeq++, type:'op', ch:c, sym:op.sym, name:op.name, val:v, kids:[top]};
+      stack.push(node);
+      snap(i, `<b>NOT</b>: pop ${top.val} → ${op.sym}${top.val} = <b>${v}</b>.`);
+    }
+  }
+  // final
+  const last=out[out.length-1];
+  if(!last.errored){
+    if(stack.length>1){ out.push({i:input.length, msg:`Finished, but ${stack.length} values remain on the stack → <b>Invalid</b>.`, errored:true, stack:last.stack, forest:last.forest}); }
+    else if(stack.length===1){ out.push({i:input.length, msg:`Done. One value left — the result.`, errored:false, stack:last.stack, forest:last.forest, final:stack[0].val}); }
+  }
+  return out;
+}
+function cloneTree(n){return {id:n.id,type:n.type,ch:n.ch,sym:n.sym,val:n.val,kids:n.kids.map(cloneTree)};}
+
+/* ---------- layout ---------- */
+function layout(forest){
+  let x=0; const nodes=[], edges=[];
+  const place=(n,depth)=>{
+    if(n.kids.length===0){ const nx=x++; n._x=nx; n._y=depth; }
+    else{ n.kids.forEach(k=>place(k,depth+1)); n._x=(n.kids[0]._x+n.kids[n.kids.length-1]._x)/2; n._y=depth; }
+  };
+  let maxDepth=0;
+  const collect=(n,depth)=>{maxDepth=Math.max(maxDepth,depth);nodes.push(n);n.kids.forEach(k=>{edges.push([n,k]);collect(k,depth+1);});};
+  forest.forEach(r=>{ place(r,0); collect(r,0); x+=1; }); // gap between trees
+  return {nodes,edges,width:Math.max(x,1),maxDepth};
+}
+
+function renderTree(forest){
+  const svg=document.getElementById('tree');
+  svg.innerHTML='';
+  if(!forest || forest.length===0){return;}
+  const {nodes,edges,width,maxDepth}=layout(forest);
+  const colW=90, rowH=Math.max(70, 300/(maxDepth+1)), r=22, padX=40, padY=36;
+  const W=Math.max(800, width*colW+padX*2);
+  const H=padY*2 + maxDepth*rowH + r*2;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  const X=n=>padX+r + n._x*colW;
+  const Y=n=>padY+r + n._y*rowH;
+
+  edges.forEach(([p,c])=>{
+    const l=document.createElementNS(SVG,'line');
+    l.setAttribute('x1',X(p));l.setAttribute('y1',Y(p));
+    l.setAttribute('x2',X(c));l.setAttribute('y2',Y(c));
+    l.setAttribute('stroke','#30363d');l.setAttribute('stroke-width','2');
+    svg.appendChild(l);
+  });
+  nodes.forEach(n=>{
+    const g=document.createElementNS(SVG,'g');
+    const circ=document.createElementNS(SVG,'circle');
+    circ.setAttribute('cx',X(n));circ.setAttribute('cy',Y(n));circ.setAttribute('r',r);
+    const tv=n.val===1;
+    circ.setAttribute('fill', tv?'rgba(63,185,80,.16)':'rgba(248,81,73,.16)');
+    circ.setAttribute('stroke', n.type==='op'?'#d29922':(tv?'#3fb950':'#f85149'));
+    circ.setAttribute('stroke-width','2.5');
+    g.appendChild(circ);
+    const t=document.createElementNS(SVG,'text');
+    t.setAttribute('x',X(n));t.setAttribute('y',Y(n)+6);t.setAttribute('text-anchor','middle');
+    t.setAttribute('font-family','var(--mono)');t.setAttribute('font-size','19');t.setAttribute('font-weight','700');
+    t.setAttribute('fill', n.type==='op'?'#f0c674':(tv?'#3fb950':'#f85149'));
+    t.textContent = n.type==='op'? n.sym : n.ch;
+    g.appendChild(t);
+    // value badge for operator nodes
+    if(n.type==='op'){
+      const b=document.createElementNS(SVG,'text');
+      b.setAttribute('x',X(n)+r-2);b.setAttribute('y',Y(n)-r+6);b.setAttribute('text-anchor','middle');
+      b.setAttribute('font-family','var(--mono)');b.setAttribute('font-size','13');b.setAttribute('font-weight','700');
+      b.setAttribute('fill', tv?'#3fb950':'#f85149');
+      b.textContent='='+n.val;
+      g.appendChild(b);
+    }
+    svg.appendChild(g);
+  });
+}
+
+function renderStack(stack){
+  const el=document.getElementById('stack');
+  el.innerHTML='';
+  stack.forEach(c=>{
+    const d=document.createElement('div');
+    d.className='cell '+(c.v?'t':'f');
+    d.textContent=c.v;
+    el.appendChild(d);
+  });
+}
+
+function renderTokens(input, idx, done){
+  const el=document.getElementById('tokens');
+  el.innerHTML='';
+  [...input].forEach((ch,k)=>{
+    const d=document.createElement('div');
+    d.className='tok'+(OPS[ch]?' op':'');
+    if(k===idx) d.className+=' cur';
+    else if(k<idx || done) d.className+=' done';
+    d.textContent=ch;
+    el.appendChild(d);
+  });
+}
+
+let INPUT='';
+function show(k){
+  cur=Math.max(0,Math.min(k,steps.length-1));
+  const s=steps[cur];
+  const done = cur===steps.length-1;
+  renderTokens(INPUT, s.i, done);
+  renderStack(s.stack);
+  renderTree(s.forest);
+  document.getElementById('msg').innerHTML=s.msg;
+  document.getElementById('stepinfo').textContent=`step ${cur}/${steps.length-1}`;
+  const res=document.getElementById('result');
+  if(s.errored){ res.className='result err'; res.textContent='Result: Invalid (eval_formula returns 2)'; }
+  else if(done && s.final!==undefined){ res.className='result '+(s.final?'t':'f'); res.textContent=`Result: ${s.final} (${s.final?'TRUE':'FALSE'})`; }
+  else{ res.className='result'; res.textContent=''; }
+  document.getElementById('back').disabled = cur===0;
+  document.getElementById('fwd').disabled = done;
+}
+
+function load(){
+  INPUT=(document.getElementById('formula').value||'').replace(/\s/g,'');
+  steps=buildSteps(INPUT);
+  show(0);
+  stopPlay();
+}
+function stopPlay(){playing=false;clearTimeout(timer);document.getElementById('play').textContent='▶ Play';}
+function play(){
+  if(playing){stopPlay();return;}
+  if(cur>=steps.length-1) show(0);
+  playing=true;document.getElementById('play').textContent='⏸ Pause';
+  const tick=()=>{
+    if(!playing) return;
+    if(cur>=steps.length-1){stopPlay();return;}
+    show(cur+1);
+    timer=setTimeout(tick, +document.getElementById('speed').value);
+  };
+  timer=setTimeout(tick, +document.getElementById('speed').value);
+}
+
+document.getElementById('run').onclick=load;
+document.getElementById('formula').addEventListener('keydown',e=>{if(e.key==='Enter')load();});
+document.getElementById('fwd').onclick=()=>{stopPlay();show(cur+1);};
+document.getElementById('back').onclick=()=>{stopPlay();show(cur-1);};
+document.getElementById('play').onclick=play;
+document.getElementById('reset').onclick=()=>{stopPlay();show(0);};
+document.querySelectorAll('.presets button').forEach(b=>{
+  b.onclick=()=>{document.getElementById('formula').value=b.dataset.f;load();};
+});
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT') return;
+  if(e.key==='ArrowRight'){stopPlay();show(cur+1);}
+  if(e.key==='ArrowLeft'){stopPlay();show(cur-1);}
+  if(e.key===' '){e.preventDefault();play();}
+});
+load();
+</script>
+</body>
+</html>

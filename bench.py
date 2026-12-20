@@ -25,6 +25,8 @@ COMPLEXITIES = {
     "Linear": lambda n: n,
     "NLogN": lambda n: n * math.log2(n),
     "Quadratic": lambda n: n ** 2,
+    "Exponential": lambda n: 2 ** n,
+
 }
 
 REFERENCE_COLORS = {

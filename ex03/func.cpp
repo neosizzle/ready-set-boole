@@ -83,10 +83,3 @@ uint32_t eval_formula(const char *input)
     return stack[0];
 }
 
-// int main()
-// {
-//     uint32_t res = eval_formula("01>");
-//     if (res == 2)
-//         printf("error\n");
-//     printf("res: %c\n", res);
-// }
