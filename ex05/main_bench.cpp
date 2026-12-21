@@ -22,14 +22,14 @@ static std::string generate_formula(size_t n) {
     return formula;
 }
 
-static void BM_NegationNormalForm(benchmark::State& state) {
+static void BM_ConjunctionNormalForm(benchmark::State& state) {
     size_t n = static_cast<size_t>(state.range(0));
 
     std::string formula = generate_formula(n);
 
     for (auto _ : state) {
         char* input = strdup(formula.c_str());
-        char* result = negation_normal_form(input);
+        char* result = conjunction_normal_form(input);
 
         benchmark::DoNotOptimize(result);
         std::free(result);
