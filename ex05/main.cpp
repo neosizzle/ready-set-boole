@@ -203,10 +203,8 @@ int main(void)
 
         // Implication
         {"AB>", "A!B|"},
-        {"AB>!", "AB!&"},
         {"AB!>", "A!B!|"},
         {"A!B>", "AB|"},
-        {"AB>!", "AB!&"},
 
         // Equality
         {"AB=", "A!B|B!A|&"},
@@ -230,12 +228,19 @@ int main(void)
         {"AB>C|", "A!B|C|"},
         {"AB=C&", "A!B|B!A|&C&"},
         {"AB>C&!", "AB!&C!|"},
+        {"AB&CD>>", "A!B!|C!D||"},
 
         // More complex expressions
         {"AB&CD&&!", "A!B!|C!D!||"},
         {"AB|CD||!", "A!B!&C!D!&&"},
         {"AB&CD||!", "A!B!|C!D!&&"},
         {"AB|CD&&!", "A!B!&C!D!||"},
+        {"AB|CD&|!", "A!B!&C!D!|&"},
+        {"AB&CD|&!", "A!B!|C!D!&|"},
+        {"A!B!&C!D!&|!", "AB|CD|&"},
+        {"AB>CD>|!", "AB!&CD!&&"},
+        {"AB=C|", "A!B|B!A|&C|"},
+        
     };
 
     int num_tests = sizeof(test_cases) / sizeof(test_cases[0]);

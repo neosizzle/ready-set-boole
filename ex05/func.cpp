@@ -131,9 +131,8 @@ int get_rewrite_code(char **stack, char** stack_ptr)
         return -1;
 
     char curr_last = *stack_ptr[strlen(*stack_ptr) - 1];
-    char prev_last = *(stack_ptr - 1)[strlen(*(stack_ptr - 1)) - 1];
+    char prev_last = (*(stack_ptr - 1))[strlen(*(stack_ptr - 1)) - 1];
 
-    // printf("curr last %c, prev last %c\n", curr_last, prev_last);
     if (curr_last == IMPL)
         return R_IMPL;
 
@@ -152,7 +151,62 @@ int get_rewrite_code(char **stack, char** stack_ptr)
     return -1;
 }
 
-void first_layer_rewrite(char ***stack_ptr, int rewrite_code)
+void extract_first_sec_cmp_nnf(char ***stack_ptr, char **stack_start, char *first_c, char *sec_c)
+{
+    // TODO: free new things here
+    char **curr_layer = (*stack_ptr - 0);
+    char **layer_idx = stack_start;
+    char *buf = (char *)calloc(sizeof(char), MAX_SIZE);
+    char *buf_idx = buf;
+    while (curr_layer - layer_idx >= 0)
+    {
+        memcpy(buf_idx, *layer_idx, strlen(*layer_idx));
+        buf_idx += strlen(*layer_idx);
+        layer_idx++;
+    }
+
+    char **stack = (char **)calloc(MAX_SIZE, sizeof(char *));
+    char **sp_local = stack;
+    for (size_t i = 0; i < strlen(buf) - 1; i++)
+    {
+        char curr_char = buf[i];
+
+        if (is_operand(curr_char))
+        {
+            *sp_local = (char *)calloc(MAX_SIZE, sizeof(char));
+            *sp_local[0] = curr_char;
+            ++sp_local;
+            continue;
+        }
+        if (curr_char == NOT)
+        {
+            (*(sp_local - 1))[strlen(*(sp_local - 1))] = curr_char;
+            continue;
+        }
+        // save elemtns
+        char *prev = (*(sp_local - 1));
+        char *prev_prev = (*(sp_local - 2));
+        
+        memcpy(prev_prev + strlen(prev_prev), prev, strlen(prev));
+        memcpy(prev_prev + strlen(prev_prev), &curr_char, 1);
+
+        (*(sp_local - 1)) = 0;
+        (*(sp_local)) = 0;
+        sp_local -= 1;
+    }
+
+    strcpy(first_c, *(sp_local - 2));
+    strcpy(sec_c, *(sp_local - 1));
+
+    
+    // printf("----------------\n");
+    // printf("%s\n", buf);
+    // printf("1st component: %s, 2nd component: %s\n", *(sp_local - 2), *(sp_local - 1));
+    // printf("----------------\n");
+    
+}
+
+void first_layer_rewrite(char ***stack_ptr, int rewrite_code, char **stack_start)
 {
     // TODO: free on rewrite
     if (rewrite_code == R_NOTNOT)
@@ -232,9 +286,10 @@ void first_layer_rewrite(char ***stack_ptr, int rewrite_code)
         
     if (rewrite_code == R_IMPL)
     {
-        // saves ptr -1 and -2 symbols
-        char *first_component = *(*stack_ptr - 2);
-        char *sec_component = *(*stack_ptr - 1);
+        char *first_component = (char *)calloc(sizeof(char), MAX_SIZE);
+        char *sec_component = (char *)calloc(sizeof(char), MAX_SIZE);
+
+        extract_first_sec_cmp_nnf(stack_ptr, stack_start, first_component, sec_component);
 
         char *new_component = (char *)calloc(sizeof(char), MAX_SIZE);
         char *new_component_idx = new_component;
@@ -251,14 +306,15 @@ void first_layer_rewrite(char ***stack_ptr, int rewrite_code)
         memcpy(new_component_idx, &OR, 1);
         new_component_idx += 1;
         **stack_ptr = new_component;
-
     }
         
     if (rewrite_code == R_EQ)
     {
-        // saves ptr -1 and -2 symbols
-        char *first_component = *(*stack_ptr - 2);
-        char *sec_component = *(*stack_ptr - 1);
+        // extract first and second components from the stack
+        char *first_component = (char *)calloc(sizeof(char), MAX_SIZE);
+        char *sec_component = (char *)calloc(sizeof(char), MAX_SIZE);
+
+        extract_first_sec_cmp_nnf(stack_ptr, stack_start, first_component, sec_component);
 
         // slot -2: (NOT first_component OR sec_component)
         char *new_component = (char *)calloc(sizeof(char), MAX_SIZE);
@@ -346,12 +402,14 @@ char *negation_normal_form(char *input)
         }
         
         // special interaction between the rewrite operands
-        if ((*stack_ptr[0] == EQ || *stack_ptr[0] == IMPL) && *(stack_ptr-1)[0] == NOT)
+        if ((*stack_ptr[0] == EQ || *stack_ptr[0] == IMPL))
         {
-            merge_toplevel(&stack_ptr);
+            if (*(stack_ptr-1)[0] == NOT)
+                merge_toplevel(&stack_ptr);
+            
+            if (!is_operand(*(stack_ptr-1)[0]) && strlen(*(stack_ptr-1)) == 1)
+               merge_branch(&stack_ptr, 0); 
         }
-
-        
 
         // get rewrite code via matching engine
         int rewrite_code = get_rewrite_code(stack, stack_ptr);
@@ -370,7 +428,7 @@ char *negation_normal_form(char *input)
         
 
         // first layer rewrite
-        first_layer_rewrite(&stack_ptr, rewrite_code);
+        first_layer_rewrite(&stack_ptr, rewrite_code, stack);
 
         // recursive rewrite
         recursive_rewrite(&stack);
@@ -400,7 +458,7 @@ char *negation_normal_form(char *input)
 
 // int main()
 // {
-//     char *formula = "AB>C&!";
+//     char *formula = "AB&CD>>";
 //     char *res = negation_normal_form(formula);
 //     printf("========\n%s\n", res);
 // }
