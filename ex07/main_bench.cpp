@@ -69,16 +69,5 @@ BENCHMARK(BM_Sat)
     ->Arg(14)
     ->Arg(16)
     ->Arg(18);
-    // ->Arg(20)
-    // ->Arg(22)
-    // ->Arg(24)
-    // ->Arg(26)
-    // ->Arg(28)
-    // ->Arg(30)
-    // ->Arg(32)
-    // ->Arg(34)
-    // ->Arg(36)
-    // ->Arg(38)
-    // ->Arg(40);
 
 BENCHMARK_MAIN();
