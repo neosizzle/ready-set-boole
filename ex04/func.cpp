@@ -1,6 +1,9 @@
 #include <cstdint>
 #include <string>
 #include <stdlib.h>
+#include <set>
+#include <map>
+
 
 #define MAX_SIZE 2048
 #define T '1'
@@ -103,11 +106,23 @@ void recurse(const char *formula, char *curr_perm, int current_perm_len, int n_v
         // do replacement
         char *formula_dup = strdup(formula);
         int formula_len = strlen(formula);
+
+        // create a map of symbols and their repalcements
+        std::map<char, char> symbol_map;
+
+        // populate map and fill
         int curr_operand_idx = 0;
         for (size_t i = 0; i < formula_len; i++)
         {
-            if (is_operand(formula_dup[i]))
-                formula_dup[i] = curr_perm[curr_operand_idx++];
+            char curr_symbol = formula_dup[i];
+
+            if (is_operand(curr_symbol))
+            {
+                // symbol not found
+                if (symbol_map.find(curr_symbol) == symbol_map.end())
+                    symbol_map.insert({curr_symbol, curr_perm[curr_operand_idx++]});
+                formula_dup[i] = symbol_map.at(curr_symbol); 
+            }
         }
         
         // do evaluation
@@ -133,29 +148,25 @@ void recurse(const char *formula, char *curr_perm, int current_perm_len, int n_v
 void print_truth_table(const char *formula)
 {
     int formula_len = strlen(formula);
+    std::set<char> var_set;
 
     // iterate the formula to find out how many variables
-    int n_variables = 0;
-    char *var_names = (char *)malloc(MAX_SIZE);
     for (size_t i = 0; i < formula_len; i++)
     {
-        if (is_operand(formula[i]))
-         {
-            var_names[n_variables] = formula[i];
-            ++n_variables;
-            
-         }
+        if (is_operand(formula[i]) && (var_set.find(formula[i]) == var_set.end()))
+            var_set.insert(formula[i]);
     }
     
     // print header
     printf("| ");
-    for (size_t i = 0; i < n_variables; i++)
+    for (char var : var_set)
     {
-        printf("%c | ", var_names[i]);
+        printf("%c | ", var);
     }
     printf("= |\n");
+
     printf("|");
-    for (size_t i = 0; i < n_variables + 1; i++)
+    for (size_t i = 0; i < var_set.size() + 1; i++)
     {
         printf("---|");
     }
@@ -164,13 +175,13 @@ void print_truth_table(const char *formula)
 
     // generate permutations and do print at the same time
     int current_perm_len = 0;
-    char *current_perm = (char *)calloc(n_variables, sizeof(char));
+    char *current_perm = (char *)calloc(var_set.size(), sizeof(char));
 
-    recurse(formula, current_perm, current_perm_len, n_variables);
+    recurse(formula, current_perm, current_perm_len, var_set.size());
 }
 
 // int main()
 // {
-//     const char *formula = "AB&C|";
+//     const char *formula = "AA!&";
 //     print_truth_table(formula);
 // }

@@ -26,7 +26,8 @@ COMPLEXITIES = {
     "NLogN": lambda n: n * math.log2(n),
     "Quadratic": lambda n: n ** 2,
     "Exponential": lambda n: 2 ** n,
-
+    "Factorial": lambda n: math.factorial(n),
+    "PowTow": lambda n: n ** n
 }
 
 REFERENCE_COLORS = {

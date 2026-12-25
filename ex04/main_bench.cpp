@@ -6,13 +6,16 @@
 #include <string>
 #include <unistd.h>
 
-// Generate a valid postfix expression with n operands.
 static std::string generate_formula(size_t n) {
     std::string formula;
     formula.reserve(2 * n - 1);
 
     for (size_t i = 0; i < n; ++i) {
-        formula += (i % 2 == 0) ? '1' : '0';
+        char operand = (i % 52 < 26)
+            ? ('A' + (i % 26))
+            : ('a' + (i % 26));
+
+        formula += operand;
     }
 
     for (size_t i = 1; i < n; ++i) {
@@ -64,7 +67,6 @@ BENCHMARK(BM_PrintTruthTable)
     ->Arg(12)
     ->Arg(14)
     ->Arg(16)
-    ->Arg(18)
-    ->Arg(20);
+    ->Arg(18);
 
 BENCHMARK_MAIN();
