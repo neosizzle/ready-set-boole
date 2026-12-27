@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Morton / Z-order curve visualizer</title>
+<meta name="claude:search" content="An animated visualizer of the Morton (Z-order) space-filling curve. It shows x and y coordinate bits flying into interleaved positions to form the Morton code, then draws the curve cell by cell on a 2D grid. Viewers can play, step, change grid size and speed, or click a cell to see its conversion. Dark theme with blue and orange bit boxes.">
+<meta name="color-scheme" content="dark">
+<style>
+  :root{
+    --bg:#0f1218; --panel:#171b23; --line:#2a303c; --text:#e6e9ef; --muted:#8b93a3;
+    --x:#5aa9ff; --y:#ffa94d; --accent:#7ee0a1;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{padding:18px 24px 6px}
+  h1{font-size:19px;margin:0 0 4px;font-weight:650;letter-spacing:.2px}
+  header p{margin:0;color:var(--muted);max-width:900px}
+  code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .x{color:var(--x)} .y{color:var(--y)}
+  .controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 24px;border-bottom:1px solid var(--line)}
+  button,select{background:#222836;color:var(--text);border:1px solid #343c4c;border-radius:8px;padding:7px 12px;font:inherit;cursor:pointer}
+  button:hover,select:hover{border-color:#4a5468}
+  button.primary{background:#2b5fa8;border-color:#3a74c6;min-width:84px}
+  label{color:var(--muted);display:flex;align-items:center;gap:8px}
+  input[type=range]{width:140px;accent-color:var(--x)}
+  .status{margin-left:auto;color:var(--muted)}
+  main{display:flex;flex-wrap:wrap;gap:20px;padding:20px 24px;align-items:flex-start}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+  .card h2{font-size:13px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin:0 0 10px;font-weight:600}
+  .left{flex:0 1 560px;min-width:300px}
+  .right{flex:1 1 640px;min-width:320px;display:flex;flex-direction:column;gap:20px}
+  canvas{display:block;width:100%;height:auto}
+  .hint{color:var(--muted);font-size:12.5px;margin-top:8px;min-height:18px}
+  pre{margin:0;font-size:12.5px;color:#c7cdd8;overflow:auto;line-height:1.55}
+  .hl{background:rgba(126,224,161,.14);border-radius:4px;color:#fff}
+</style>
+</head>
+<body>
+<header>
+  <h1>Morton (Z-order) space-filling curve</h1>
+  <p>Each cell's <span class="x">x</span> bits go to the <b>even</b> positions (<code>pad_bits(x, 0)</code>) and its <span class="y">y</span> bits go to the <b>odd</b> positions (<code>pad_bits(y, 1)</code>). Visiting cells in order of the result traces the Z-shaped curve. Click any cell to see its conversion.</p>
+</header>
+
+<div class="controls">
+  <button id="play" class="primary">▶ Play</button>
+  <button id="back" title="Previous cell">⏮</button>
+  <button id="fwd" title="Next cell">⏭</button>
+  <button id="reset">Reset</button>
+  <label>Grid
+    <select id="grid">
+      <option value="2">2 × 2</option>
+      <option value="4">4 × 4</option>
+      <option value="8" selected>8 × 8</option>
+      <option value="16">16 × 16</option>
+      <option value="32">32 × 32</option>
+      <option value="64">64 × 64</option>
+    </select>
+  </label>
+  <label>Speed <input id="speed" type="range" min="0" max="100" value="32"><span id="speedv" class="mono"></span></label>
+  <label><input id="labels" type="checkbox" checked> Cell codes</label>
+  <span class="status mono" id="status"></span>
+</div>
+
+<main>
+  <section class="card left">
+    <h2>2D plane: curve so far</h2>
+    <canvas id="curve" width="560" height="560"></canvas>
+    <div class="hint mono" id="hover">Hover over a cell to see its code. Click to animate it.</div>
+  </section>
+
+  <div class="right">
+    <section class="card">
+      <h2>Coordinate → Morton code</h2>
+      <canvas id="bits" width="650" height="380"></canvas>
+    </section>
+    <section class="card">
+      <h2>1D line: position along the curve</h2>
+      <canvas id="strip" width="650" height="78"></canvas>
+      <div class="hint">Cells next to each other on the line can sit far apart in 2D, for example where the curve jumps between quadrants.</div>
+    </section>
+    <section class="card">
+      <h2>Your code, step by step</h2>
+      <pre id="src"></pre>
+    </section>
+  </div>
+</main>
+
+<script>
+// ---------- Same maths as the C code ----------
+const UINT32_MAX = 4294967295;
+const getBit = (n, i) => (n >>> i) & 1;
+function padBits(input, offset){ let r = 0; for (let i = 0; i < 16; i++) r |= getBit(input, i) << (i*2 + offset); return r >>> 0; }
+function morton(x, y){ return (padBits(x,0) | padBits(y,1)) >>> 0; }
+function demorton(c){ let x=0,y=0; for(let i=0;i<16;i++){ x |= ((c>>>(2*i))&1)<<i; y |= ((c>>>(2*i+1))&1)<<i; } return [x,y]; }
+// float morton_code_normalized = (float)morton_code / (float)UINT32_MAX;
+const normalize = c => Math.fround(Math.fround(c) / Math.fround(UINT32_MAX));
+const bits32 = n => (n>>>0).toString(2).padStart(32,'0');
+
+// ---------- State ----------
+let N = 8, total = 64, idx = 0, t = 0, playing = false, single = false, speed = 1, hoverCell = null;
+const HOLD = 1.2;
+
+const $ = id => document.getElementById(id);
+const curve = $('curve'), cctx = setupCanvas(curve);
+const bits = $('bits'), bctx = setupCanvas(bits);
+const strip = $('strip'), sctx = setupCanvas(strip);
+
+function setupCanvas(cv){
+  const w = cv.width, h = cv.height, d = window.devicePixelRatio || 1;
+  cv.width = w*d; cv.height = h*d; cv.dataset.w = w; cv.dataset.h = h;
+  const ctx = cv.getContext('2d'); ctx.scale(d,d); return ctx;
+}
+const clamp = (v,a=0,b=1) => Math.max(a, Math.min(b, v));
+const ease = p => p<.5 ? 4*p*p*p : 1 - Math.pow(-2*p+2,3)/2;
+const lerp = (a,b,p) => a + (b-a)*p;
+const hue = i => `hsl(${lerp(205, 25, total>1 ? i/(total-1) : 0)} 85% 62%)`;
+
+// ---------- 2D curve ----------
+const M = 34;               // margin for axis labels
+const PLOT = 560 - M - 10;
+function cellCenter(i){ const [x,y] = demorton(i); const s = PLOT/N; return [M + (x+.5)*s, M + (y+.5)*s]; }
+
+function drawCurve(){
+  const ctx = cctx, s = PLOT/N, tt = clamp(t);
+  ctx.clearRect(0,0,560,560);
+  // grid
+  ctx.fillStyle = '#12161d'; ctx.fillRect(M, M, PLOT, PLOT);
+  if (N <= 32){
+    ctx.strokeStyle = '#232a36'; ctx.lineWidth = 1; ctx.beginPath();
+    for (let k=0;k<=N;k++){ ctx.moveTo(M+k*s, M); ctx.lineTo(M+k*s, M+PLOT); ctx.moveTo(M, M+k*s); ctx.lineTo(M+PLOT, M+k*s); }
+    ctx.stroke();
+  }
+  // quadrant guides for the top two levels
+  ctx.strokeStyle = '#3a4252'; ctx.setLineDash([4,4]); ctx.beginPath();
+  ctx.moveTo(M+PLOT/2, M); ctx.lineTo(M+PLOT/2, M+PLOT); ctx.moveTo(M, M+PLOT/2); ctx.lineTo(M+PLOT, M+PLOT/2); ctx.stroke(); ctx.setLineDash([]);
+
+  // axes
+  ctx.fillStyle = '#8b93a3'; ctx.font = '11px ui-monospace,monospace'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  const step = N<=16 ? 1 : N<=32 ? 4 : 8;
+  for (let k=0;k<N;k+=step){ ctx.fillStyle='#5aa9ff'; ctx.fillText(k, M+(k+.5)*s, M-12); ctx.fillStyle='#ffa94d'; ctx.fillText(k, M-14, M+(k+.5)*s); }
+  ctx.fillStyle='#5aa9ff'; ctx.fillText('x →', M+PLOT-10, 10);
+  ctx.save(); ctx.translate(10, M+PLOT-14); ctx.fillStyle='#ffa94d'; ctx.fillText('y ↓', 0, 0); ctx.restore();
+
+  // current cell highlight
+  const [cx, cy] = demorton(idx);
+  ctx.fillStyle = 'rgba(126,224,161,.16)'; ctx.fillRect(M+cx*s, M+cy*s, s, s);
+
+  // path
+  const lw = Math.max(1.4, Math.min(4.5, s*0.13));
+  ctx.lineCap = 'round'; ctx.lineJoin='round'; ctx.lineWidth = lw;
+  for (let i=1;i<=idx;i++){
+    const [ax,ay] = cellCenter(i-1), [bx,by] = cellCenter(i);
+    let p = 1;
+    if (i === idx) p = ease(clamp((tt-0.8)/0.2));
+    if (p <= 0) continue;
+    ctx.strokeStyle = hue(i);
+    ctx.beginPath(); ctx.moveTo(ax,ay); ctx.lineTo(lerp(ax,bx,p), lerp(ay,by,p)); ctx.stroke();
+  }
+  // dots
+  if (N <= 16){
+    for (let i=0;i<=idx;i++){
+      if (i===idx && tt<0.8 && i>0) continue;
+      const [px,py] = cellCenter(i); ctx.fillStyle = hue(i);
+      ctx.beginPath(); ctx.arc(px,py, lw*0.95, 0, Math.PI*2); ctx.fill();
+    }
+  }
+  // codes in cells
+  if ($('labels').checked && N <= 16){
+    ctx.font = `${Math.max(9, Math.min(15, s*0.22))}px ui-monospace,monospace`;
+    ctx.textAlign='left'; ctx.textBaseline='top';
+    for (let i=0;i<total;i++){
+      const [x,y] = demorton(i);
+      ctx.fillStyle = i<=idx ? 'rgba(230,233,239,.85)' : 'rgba(139,147,163,.35)';
+      ctx.fillText(i, M+x*s+3, M+y*s+2);
+    }
+  }
+  // current marker ring
+  const [mx,my] = cellCenter(idx);
+  ctx.strokeStyle = '#7ee0a1'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(mx,my, Math.max(5, s*0.28), 0, Math.PI*2); ctx.stroke();
+  // hover
+  if (hoverCell){
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
+    ctx.strokeRect(M+hoverCell[0]*s+.5, M+hoverCell[1]*s+.5, s-1, s-1);
+  }
+}
+
+// ---------- bit interleave panel ----------
+const BW = 32, BS = 38, BH = 32;
+const XROW = 52, MROW = 222;
+const W = 650, X0 = (W - 16*BS + (BS-BW))/2;
+const xBoxX = j => X0 + (7-j)*BS;                 // x bit j (MSB left), left half
+const yBoxX = j => X0 + 8*BS + (7-j)*BS;          // y bit j, right half
+const mBoxX = k => X0 + (15-k)*BS;                // morton bit k
+
+function box(ctx, x, y, val, color, alpha, filled, dim){
+  ctx.globalAlpha = alpha * (dim ? 0.38 : 1);
+  ctx.fillStyle = filled ? color : '#12161d';
+  ctx.strokeStyle = color; ctx.lineWidth = 1.5;
+  roundRect(ctx, x, y, BW, BH, 6); ctx.fill(); ctx.stroke();
+  if (val !== null){
+    ctx.fillStyle = filled ? '#0f1218' : color;
+    ctx.font = '600 15px ui-monospace,monospace'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(val, x+BW/2, y+BH/2+1);
+  }
+  ctx.globalAlpha = 1;
+}
+function roundRect(ctx,x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+
+function drawBits(){
+  const ctx = bctx, tt = clamp(t);
+  ctx.clearRect(0,0,W,380);
+  const [x,y] = demorton(idx), code = morton(x,y);
+  const k = Math.log2(N);             // bits actually used by this grid
+  const fade = clamp(tt/0.15);
+  const X = '#5aa9ff', Y = '#ffa94d';
+
+  // labels
+  ctx.textBaseline='alphabetic'; ctx.textAlign='left';
+  ctx.font = '600 15px ui-monospace,monospace';
+  ctx.fillStyle = X; ctx.fillText(`x = ${x}`, xBoxX(7), XROW-14);
+  ctx.fillStyle = Y; ctx.fillText(`y = ${y}`, yBoxX(7), XROW-14);
+  ctx.font = '12px ui-monospace,monospace'; ctx.fillStyle = '#8b93a3';
+  ctx.textAlign='right';
+  ctx.fillText('pad_bits(x,0): bit i → 2i', xBoxX(0)+BW, XROW-14);
+  ctx.fillText('pad_bits(y,1): bit i → 2i+1', yBoxX(0)+BW, XROW-14);
+
+  // bit index under source boxes
+  ctx.textAlign='center'; ctx.font='10px ui-monospace,monospace';
+  for (let j=0;j<8;j++){
+    ctx.fillStyle='#5d6576';
+    ctx.fillText(j, xBoxX(j)+BW/2, XROW+BH+13);
+    ctx.fillText(j, yBoxX(j)+BW/2, XROW+BH+13);
+  }
+
+  // morton row label
+  ctx.textAlign='left'; ctx.font='600 14px ui-monospace,monospace'; ctx.fillStyle='#e6e9ef';
+  ctx.fillText('morton_code = x_padded | y_padded', mBoxX(15), MROW-14);
+  ctx.textAlign='right'; ctx.font='12px ui-monospace,monospace'; ctx.fillStyle='#8b93a3';
+  ctx.fillText('low 16 of 32 bits shown', mBoxX(0)+BW, MROW-14);
+
+  // flights: ordered by target bit position k (0..15)
+  const flights = [];
+  for (let j=0;j<8;j++){
+    flights.push({k:2*j,   sx:xBoxX(j), val:getBit(x,j), color:X, dim:j>=k});
+    flights.push({k:2*j+1, sx:yBoxX(j), val:getBit(y,j), color:Y, dim:j>=k});
+  }
+  // source boxes
+  for (const f of flights){
+    const p = ease(clamp((tt - (0.15 + f.k*0.02)) / 0.2));
+    box(ctx, f.sx, XROW, f.val, f.color, fade*(p>0 ? 0.45 : 1), f.val===1, f.dim);
+  }
+  // morton target boxes (empty)
+  for (let kk=0;kk<16;kk++){
+    const isX = kk%2===0;
+    box(ctx, mBoxX(kk), MROW, null, isX? '#2f4a6b':'#6b4a2a', 1, false, false);
+    ctx.fillStyle = isX ? '#4f7fb5' : '#b47b45'; ctx.font='10px ui-monospace,monospace'; ctx.textAlign='center';
+    ctx.fillText(kk, mBoxX(kk)+BW/2, MROW+BH+13);
+  }
+  // flying / landed bits
+  for (const f of flights){
+    const start = 0.15 + f.k*0.02, p = clamp((tt-start)/0.2);
+    if (p <= 0) continue;
+    const e = ease(p), tx = mBoxX(f.k);
+    const bx = lerp(f.sx, tx, e), by = lerp(XROW, MROW, e) - Math.sin(e*Math.PI)*18;
+    if (p < 1){ // trail
+      ctx.strokeStyle = f.color; ctx.globalAlpha = 0.25*(f.dim?0.4:1); ctx.lineWidth=1.5;
+      ctx.beginPath(); ctx.moveTo(f.sx+BW/2, XROW+BH); ctx.lineTo(bx+BW/2, by+BH/2); ctx.stroke(); ctx.globalAlpha=1;
+    }
+    box(ctx, bx, by, f.val, f.color, 1, f.val===1, f.dim);
+  }
+
+  // results
+  const r = clamp((tt-0.65)/0.15);
+  ctx.globalAlpha = r; ctx.textAlign='left'; ctx.textBaseline='alphabetic';
+  const L = mBoxX(15);
+  const nv = normalize(code);
+  ctx.font='13px ui-monospace,monospace'; ctx.fillStyle='#8b93a3'; ctx.fillText('decimal', L, 298);
+  ctx.fillStyle='#7ee0a1'; ctx.font='600 15px ui-monospace,monospace'; ctx.fillText(`${code}`, L+110, 298);
+  ctx.fillStyle='#8b93a3'; ctx.font='13px ui-monospace,monospace'; ctx.fillText('print_bits', L, 324);
+  // coloured 32-bit string
+  const b = bits32(code); let cx = L+110; ctx.font='13px ui-monospace,monospace';
+  for (let i=0;i<32;i++){
+    const bit = 31-i; ctx.fillStyle = b[i]==='1' ? (bit%2===0? X : Y) : '#4a5263';
+    ctx.fillText(b[i], cx, 324); cx += ctx.measureText('0').width + (i%8===7 ? 6 : 0);
+  }
+  ctx.fillStyle='#8b93a3'; ctx.fillText('normalized', L, 350);
+  ctx.fillStyle='#e6e9ef'; ctx.font='600 14px ui-monospace,monospace';
+  ctx.fillText(`${nv.toFixed(10)}   (float, ${code} / UINT32_MAX)`, L+110, 350);
+  ctx.globalAlpha = 1;
+}
+
+// ---------- 1D strip ----------
+function drawStrip(){
+  const ctx = sctx, w = 650, L = 14, R = w-14, Yc = 38, tt = clamp(t);
+  ctx.clearRect(0,0,w,78);
+  ctx.strokeStyle='#2a303c'; ctx.lineWidth=6; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(L,Yc); ctx.lineTo(R,Yc); ctx.stroke();
+  const pos = i => total>1 ? lerp(L,R,i/(total-1)) : L;
+  const shown = (tt>=0.8 || idx===0) ? idx : idx-1;
+  ctx.lineWidth = 6;
+  for (let i=1;i<=shown;i++){ ctx.strokeStyle = hue(i); ctx.beginPath(); ctx.moveTo(pos(i-1),Yc); ctx.lineTo(pos(i),Yc); ctx.stroke(); }
+  if (total <= 64){
+    for (let i=0;i<total;i++){ ctx.fillStyle = i<=shown ? hue(i) : '#3a4252'; ctx.beginPath(); ctx.arc(pos(i),Yc,2.6,0,7); ctx.fill(); }
+  }
+  ctx.strokeStyle='#7ee0a1'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(pos(idx),Yc,7,0,7); ctx.stroke();
+  if (hoverCell){ const h = morton(hoverCell[0],hoverCell[1]); ctx.strokeStyle='#fff'; ctx.lineWidth=1.5; ctx.beginPath(); ctx.moveTo(pos(h),Yc-14); ctx.lineTo(pos(h),Yc+14); ctx.stroke(); }
+  ctx.fillStyle='#8b93a3'; ctx.font='11px ui-monospace,monospace'; ctx.textBaseline='alphabetic';
+  ctx.textAlign='left'; ctx.fillText('0', L-2, 70);
+  ctx.textAlign='right'; ctx.fillText(`${total-1}`, R+2, 70);
+  ctx.textAlign='center'; ctx.fillStyle='#e6e9ef'; ctx.fillText(`code ${idx}`, clamp(pos(idx), L+30, R-30), 16);
+}
+
+// ---------- source panel ----------
+function drawSrc(){
+  const tt = clamp(t), [x,y] = demorton(idx), code = morton(x,y);
+  const phase = tt<0.15 ? 0 : tt<0.65 ? 1 : tt<0.8 ? 2 : 3;
+  const lines = [
+    [`float map(uint16_t x = ${x}, uint16_t y = ${y})`, 0],
+    [`    uint32_t x_padded = pad_bits(x, 0);   // ${padBits(x,0)}`, 1],
+    [`    uint32_t y_padded = pad_bits(y, 1);   // ${padBits(y,1)}`, 1],
+    [`    uint32_t morton_code = x_padded | y_padded;   // ${code}`, 2],
+    [`    float morton_code_normalized = (float)morton_code / (float)UINT32_MAX;`, 2],
+    [`    // → ${normalize(code).toFixed(10)}`, 2],
+    [`// next: draw the curve from code ${Math.max(0,idx-1)} to code ${idx}`, 3],
+  ];
+  $('src').innerHTML = lines.map(([s,p]) => {
+    const e = s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+    return p===phase ? `<span class="hl">${e}</span>` : e;
+  }).join('\n');
+}
+
+// ---------- loop ----------
+let last = performance.now(), lastSrcKey = '';
+function render(){
+  drawCurve(); drawBits(); drawStrip();
+  const key = idx + ':' + (t<0.15?0:t<0.65?1:t<0.8?2:3);
+  if (key !== lastSrcKey){ drawSrc(); lastSrcKey = key; }
+  const [x,y] = demorton(idx);
+  $('status').textContent = `cell ${idx+1}/${total}   (${x}, ${y}) → ${idx}`;
+}
+function tick(now){
+  const dt = Math.min(0.05, (now-last)/1000); last = now;
+  if (playing || single){
+    t += dt * speed * HOLD;
+    if (single && t >= 1){ t = 1; single = false; }
+    else if (t >= HOLD){
+      if (idx < total-1){ idx++; t = 0; }
+      else { t = 1; playing = false; updatePlay(); }
+    }
+  }
+  render(); requestAnimationFrame(tick);
+}
+
+// ---------- controls ----------
+function updatePlay(){ $('play').textContent = playing ? '❚❚ Pause' : '▶ Play'; }
+$('play').onclick = () => {
+  if (!playing && idx === total-1 && t >= 1){ idx = 0; t = 0; }
+  playing = !playing; single = false; updatePlay();
+};
+$('fwd').onclick = () => { playing=false; single=false; updatePlay(); if (idx<total-1) idx++; t=1; };
+$('back').onclick = () => { playing=false; single=false; updatePlay(); if (idx>0) idx--; t=1; };
+$('reset').onclick = () => { playing=false; single=false; updatePlay(); idx=0; t=0; };
+$('grid').onchange = e => { N = +e.target.value; total = N*N; idx = 0; t = 0; hoverCell=null; };
+function setSpeed(){ const v = +$('speed').value; speed = 0.25 * Math.pow(2, v/100*8); $('speedv').textContent = (speed<10? speed.toFixed(2) : speed.toFixed(0)) + ' cells/s'; }
+$('speed').oninput = setSpeed; setSpeed();
+$('labels').onchange = () => {};
+
+function cellFromEvent(e){
+  const r = curve.getBoundingClientRect(), sc = 560 / r.width;
+  const px = (e.clientX - r.left)*sc - M, py = (e.clientY - r.top)*sc - M, s = PLOT/N;
+  if (px<0||py<0||px>=PLOT||py>=PLOT) return null;
+  return [Math.floor(px/s), Math.floor(py/s)];
+}
+curve.addEventListener('mousemove', e => {
+  hoverCell = cellFromEvent(e);
+  if (hoverCell){
+    const [x,y] = hoverCell, c = morton(x,y);
+    $('hover').textContent = `(${x}, ${y}) → morton ${c} → normalized ${normalize(c).toFixed(10)}`;
+  }
+});
+curve.addEventListener('mouseleave', () => { hoverCell = null; $('hover').textContent = 'Hover over a cell to see its code. Click to animate it.'; });
+curve.addEventListener('click', e => {
+  const c = cellFromEvent(e); if (!c) return;
+  playing = false; updatePlay(); idx = morton(c[0], c[1]); t = 0; single = true;
+});
+
+updatePlay(); requestAnimationFrame(tick);
+</script>
+</body>
+</html>
