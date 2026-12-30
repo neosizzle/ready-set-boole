@@ -18,7 +18,7 @@ Addition of a fixed size integer starts with the least significant bit (rightmos
 
 For the 1,1 case, there will be a carry over operation to the next significant digit. The operations will propagate into the whole integer object. A more elegant approach would be to continously do addition without carrying and calculate carry of all bits (vectorize).
 
-[visualization here](anims/ex00.html)
+![visualization here](assets/ex00.gif)
 
 Example: `1011 + 1101`
 1. `1011 ^ 1101` adding all values together without carries ` = 00110 `
