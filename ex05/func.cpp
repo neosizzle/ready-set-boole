@@ -11,6 +11,7 @@
 #define R_ANDNOT 2
 #define R_IMPL 3
 #define R_EQ 4
+#define R_XOR 5
 
 static constexpr char T    = '1';
 static constexpr char F    = '0';
@@ -138,6 +139,9 @@ int get_rewrite_code(char **stack, char** stack_ptr)
 
     if (curr_last == EQ)
         return R_EQ;
+    
+    if (curr_last == XOR)
+        return R_XOR;
 
     if (curr_last == NOT && prev_last == NOT)
         return R_NOTNOT;
@@ -348,7 +352,58 @@ void first_layer_rewrite(char ***stack_ptr, int rewrite_code, char **stack_start
         memcpy(new_component_idx, &AND, 1);
         new_component_idx += 1;
         **stack_ptr = new_component;
+    }
+    if (rewrite_code == R_XOR)
+    {
+        char *first_component = (char *)calloc(sizeof(char), MAX_SIZE);
+        char *sec_component = (char *)calloc(sizeof(char), MAX_SIZE);
 
+        extract_first_sec_cmp_nnf(stack_ptr, stack_start,
+                                first_component, sec_component);
+
+        char *new_component = (char *)calloc(sizeof(char), MAX_SIZE);
+        char *new_component_idx = new_component;
+
+        memcpy(new_component_idx, first_component, strlen(first_component));
+        new_component_idx += strlen(first_component);
+
+        memcpy(new_component_idx, sec_component, strlen(sec_component));
+        new_component_idx += strlen(sec_component);
+
+        memcpy(new_component_idx, &NOT, 1);
+        new_component_idx += 1;
+
+        memcpy(new_component_idx, &AND, 1);
+        new_component_idx += 1;
+
+        *(*stack_ptr - 2) = new_component;
+
+
+        new_component = (char *)calloc(sizeof(char), MAX_SIZE);
+        new_component_idx = new_component;
+
+        memcpy(new_component_idx, first_component, strlen(first_component));
+        new_component_idx += strlen(first_component);
+
+        memcpy(new_component_idx, &NOT, 1);
+        new_component_idx += 1;
+
+        memcpy(new_component_idx, sec_component, strlen(sec_component));
+        new_component_idx += strlen(sec_component);
+
+        memcpy(new_component_idx, &AND, 1);
+        new_component_idx += 1;
+
+        *(*stack_ptr - 1) = new_component;
+
+
+        new_component = (char *)calloc(sizeof(char), MAX_SIZE);
+        new_component_idx = new_component;
+
+        memcpy(new_component_idx, &OR, 1);
+        new_component_idx += 1;
+
+        **stack_ptr = new_component;
     }
 }
 
@@ -386,7 +441,7 @@ char *negation_normal_form(char *input)
 
         // check if top of stack pointer is not a ! and > and EQ
         // if not, increment stack_ptr and continue
-        if (*stack_ptr[0] != NOT && *stack_ptr[0] != IMPL && *stack_ptr[0] != EQ)
+        if (*stack_ptr[0] != NOT && *stack_ptr[0] != IMPL && *stack_ptr[0] != EQ && *stack_ptr[0] != XOR)
         {
             // printf("rewrite symbol not found %s\n", *stack_ptr);
             // only merge if previous value is operator, not ! because we will recurse it ltr
@@ -402,7 +457,7 @@ char *negation_normal_form(char *input)
         }
         
         // special interaction between the rewrite operands
-        if ((*stack_ptr[0] == EQ || *stack_ptr[0] == IMPL))
+        if ((*stack_ptr[0] == EQ || *stack_ptr[0] == IMPL || *stack_ptr[0] == XOR))
         {
             if (*(stack_ptr-1)[0] == NOT)
                 merge_toplevel(&stack_ptr);
@@ -458,7 +513,7 @@ char *negation_normal_form(char *input)
 
 // int main()
 // {
-//     char *formula = "AB&CD>>";
+//     char *formula = "AB&!!";
 //     char *res = negation_normal_form(formula);
 //     printf("========\n%s\n", res);
 // }

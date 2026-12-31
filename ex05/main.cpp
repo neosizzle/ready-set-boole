@@ -43,11 +43,12 @@ static int eval_formula(const char *s, unsigned long long assignment,
                 return 0;
             }
             stack[top - 1] = !stack[top - 1];
-        } else if (c == '&' || c == '|' || c == '>' || c == '=') {
+        } else if (c == '&' || c == '|' || c == '>' || c == '=' || c == '^') {
             if (top < 2) {
                 *ok = 0;
                 return 0;
             }
+
             int b = stack[--top];
             int a = stack[--top];
             int r;
@@ -58,8 +59,10 @@ static int eval_formula(const char *s, unsigned long long assignment,
                 r = a | b;
             else if (c == '>')
                 r = (!a) | b;
-            else
+            else if (c == '=')
                 r = (a == b);
+            else
+                r = (a ^ b);
 
             stack[top++] = r;
         } else {
@@ -72,6 +75,7 @@ static int eval_formula(const char *s, unsigned long long assignment,
         *ok = 0;
         return 0;
     }
+
     return stack[0];
 }
 
@@ -201,6 +205,44 @@ int main(void)
         {"A!B!&!", "AB|"},
         {"A!B!|!", "AB&"},
 
+        // XOR
+        {"AB^", "AB!&A!B&|"},
+        {"AB!^", "AB& A!B!&|"},
+        {"A!B^", "A!B!&AB&|"},
+        {"A!B!^", "A!B& A!B!&|"},
+
+        // Negation of XOR (XNOR)
+        {"AB^!", "AB& A!B!&|"},
+        {"AB!^!", "AB!&A!B&|"},
+        {"A!B^!", "A!B!&AB&|"},
+        {"A!B!^!", "A!B& A!B!&|"},
+
+        // Double negation of XOR
+        {"AB^!!", "AB!&A!B&|"},
+        {"AB^!!!", "AB& A!B!&|"},
+
+        // Nested XOR
+        {"AB^C^", "AB!&A!B&|C!&AB&A!B!&|C&|"},
+        {"AB^C^!", "AB!&A!B&|C!&AB&A!B!&|C&|!"},
+        {"AB^CD^&", "AB!&A!B&|CD!&C!D&|&"},
+        {"AB^CD^|", "AB!&A!B&|CD!&C!D&||"},
+
+        // XOR mixed with AND / OR
+        {"AB^C&", "AB!&A!B&|C&"},
+        {"AB^C|", "AB!&A!B&|C|"},
+        {"AB^C&!", "AB& A!B!&|C!|"},
+        {"AB^C|!", "AB& A!B!&|C!&"},
+        {"AB|C^", "AB|C!&A!B!&C&|"},
+
+        // XOR mixed with implication
+        {"AB^C>", "AB!&A!B&|!C|"},
+        {"AB^C>!", "AB!&A!B&|C&"},
+        {"AB^CD^>", "AB!&A!B&|!CD!&C!D&||"},
+
+        // XOR mixed with equality
+        {"AB^CD==", "AB!&A!B&|CD&D!C!&|&|"},
+        {"AB=CD^^", "AB&A!B!&|CD!&C!D&|!&"},
+
         // Implication
         {"AB>", "A!B|"},
         {"AB!>", "A!B!|"},
@@ -239,8 +281,7 @@ int main(void)
         {"AB&CD|&!", "A!B!|C!D!&|"},
         {"A!B!&C!D!&|!", "AB|CD|&"},
         {"AB>CD>|!", "AB!&CD!&&"},
-        {"AB=C|", "A!B|B!A|&C|"},
-        
+        {"AB=C|", "A!B|B!A|&C|"}
     };
 
     int num_tests = sizeof(test_cases) / sizeof(test_cases[0]);

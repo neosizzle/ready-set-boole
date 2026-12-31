@@ -43,11 +43,12 @@ static int eval_formula(const char *s, unsigned long long assignment,
                 return 0;
             }
             stack[top - 1] = !stack[top - 1];
-        } else if (c == '&' || c == '|' || c == '>' || c == '=') {
+        } else if (c == '&' || c == '|' || c == '>' || c == '=' || c == '^') {
             if (top < 2) {
                 *ok = 0;
                 return 0;
             }
+
             int b = stack[--top];
             int a = stack[--top];
             int r;
@@ -58,8 +59,10 @@ static int eval_formula(const char *s, unsigned long long assignment,
                 r = a | b;
             else if (c == '>')
                 r = (!a) | b;
-            else
+            else if (c == '=')
                 r = (a == b);
+            else
+                r = (a ^ b);
 
             stack[top++] = r;
         } else {
@@ -72,6 +75,7 @@ static int eval_formula(const char *s, unsigned long long assignment,
         *ok = 0;
         return 0;
     }
+
     return stack[0];
 }
 
@@ -217,6 +221,11 @@ int main(void)
         {"AB=!", "AB|B!B|&AA!|B!A!|&&"},
         {"AB=C>", "AB|C|B!B|C|&AA!|C|B!A!|C|&&"},
         {"AB=C&", "A!B|B!A|&C&"},
+
+        // XOR
+        {"AB^", "AB|A!B!|&"},
+        {"A!B^", "AB!|A!B|&"},
+        {"BC^A^", "AB|C|AB!|C!|&A!B|C!|&A!B!|C|&&"},
 
         // Complex
         {"AB>BC>&AC>>", "AB|A!C||B!B|A!C||&AC!|A!C||B!C!|A!C||&&"},
